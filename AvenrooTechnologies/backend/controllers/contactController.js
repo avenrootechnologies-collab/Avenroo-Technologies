@@ -10,6 +10,8 @@ import { sendContactConfirmation, sendContactNotification } from "../utils/conta
 import { logRequestStep } from "../utils/logger.js";
 
 const validStatuses = ["new", "in-progress", "resolved"];
+const PRIVACY_NOTICE_VERSION = "2026-12-09";
+const CONTACT_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
 
 const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
@@ -39,6 +41,10 @@ const normalizeLocalContact = (contact) => {
     contactPreference:
       typeof contact.contactPreference === "string" ? contact.contactPreference.trim() : "Email",
     message: typeof contact.message === "string" ? contact.message.trim() : "",
+    privacyConsent: contact.privacyConsent === true,
+    privacyNoticeVersion: typeof contact.privacyNoticeVersion === "string" ? contact.privacyNoticeVersion : "",
+    privacyConsentAt: contact.privacyConsentAt || null,
+    expiresAt: contact.expiresAt || null,
     status: validStatuses.includes(contact.status) ? contact.status : "new",
     createdAt: contact.createdAt || now,
     updatedAt: contact.updatedAt || now,
@@ -50,11 +56,16 @@ const sortContacts = (contacts) =>
 
 const getLocalContacts = async () => {
   const storedContacts = await readJsonCollection(LOCAL_CONTACTS_FILE, []);
-  const normalizedContacts = sortContacts(storedContacts.map(normalizeLocalContact));
+  const activeStoredContacts = storedContacts.filter((contact) => {
+    if (!contact.expiresAt) return true;
+    const expiryTime = new Date(contact.expiresAt).getTime();
+    return Number.isNaN(expiryTime) || expiryTime > Date.now();
+  });
+  const normalizedContacts = sortContacts(activeStoredContacts.map(normalizeLocalContact));
   const needsRewrite =
-    storedContacts.length !== normalizedContacts.length ||
+    storedContacts.length !== activeStoredContacts.length ||
     normalizedContacts.some((contact, index) => {
-      const stored = storedContacts[index];
+      const stored = activeStoredContacts[index];
       return !stored || stored._id !== contact._id || stored.updatedAt !== contact.updatedAt;
     });
 
@@ -78,7 +89,9 @@ export const createContact = async (req, res) => {
     budget,
     contactPreference,
     companyWebsite,
-  } = req.body;
+    privacyConsent,
+    ageConfirmed,
+  } = req.body || {};
 
   if (cleanText(companyWebsite)) {
     logRequestStep(req, "warn", "contact.create.honeypot_triggered");
@@ -93,6 +106,13 @@ export const createContact = async (req, res) => {
   const cleanBudget = cleanText(budget);
   const cleanContactPreference = cleanText(contactPreference) || "Email";
   const cleanMessage = cleanText(message);
+  if (privacyConsent !== true) {
+    return rejectContactRequest(req, res, "Please review the privacy notice and confirm before submitting.");
+  }
+
+  if (ageConfirmed !== true) {
+    return rejectContactRequest(req, res, "Website enquiries are for people aged 18 or older.");
+  }
 
   if (!cleanName || !cleanEmail || !cleanMessage) {
     return rejectContactRequest(req, res, "Name, email, and project brief are required.", {
@@ -162,6 +182,8 @@ export const createContact = async (req, res) => {
   try {
     let savedContact;
     let storage;
+    const privacyConsentAt = new Date();
+    const expiresAt = new Date(privacyConsentAt.getTime() + CONTACT_RETENTION_MS);
 
     if (!isDatabaseReady()) {
       if (!canUseLocalContactStorage()) {
@@ -182,6 +204,10 @@ export const createContact = async (req, res) => {
         budget: cleanBudget,
         contactPreference: cleanContactPreference,
         message: cleanMessage,
+        privacyConsent: true,
+        privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
+        privacyConsentAt,
+        expiresAt,
         status: "new",
       });
 
@@ -203,6 +229,10 @@ export const createContact = async (req, res) => {
         budget: cleanBudget,
         contactPreference: cleanContactPreference,
         message: cleanMessage,
+        privacyConsent: true,
+        privacyNoticeVersion: PRIVACY_NOTICE_VERSION,
+        privacyConsentAt,
+        expiresAt,
       });
 
       savedContact = contact.toObject();
@@ -384,6 +414,7 @@ export const updateContactStatus = async (req, res) => {
         ...contacts[contactIndex],
         status: nextStatus,
         updatedAt: nowIso(),
+        expiresAt: new Date(Date.now() + CONTACT_RETENTION_MS).toISOString(),
       };
 
       contacts[contactIndex] = updatedContact;
@@ -406,7 +437,7 @@ export const updateContactStatus = async (req, res) => {
     });
     const contact = await Contact.findByIdAndUpdate(
       req.params.id,
-      { status: nextStatus },
+      { status: nextStatus, expiresAt: new Date(Date.now() + CONTACT_RETENTION_MS) },
       { new: true, runValidators: true },
     );
 
@@ -442,6 +473,45 @@ export const updateContactStatus = async (req, res) => {
         statusCode === 400
           ? "Contact request id is invalid."
           : "Unable to update the contact request right now.",
+    });
+  }
+};
+
+export const deleteContact = async (req, res) => {
+  const contactId = typeof req.params.id === "string" ? req.params.id.trim() : "";
+  if (!contactId) return res.status(400).json({ message: "Contact request id is required." });
+
+  try {
+    if (!isDatabaseReady()) {
+      if (!canUseLocalContactStorage()) {
+        return res.status(503).json({ message: "Contact storage is not available right now." });
+      }
+
+      const contacts = await getLocalContacts();
+      const remainingContacts = contacts.filter((contact) => contact._id !== contactId);
+      if (remainingContacts.length === contacts.length) {
+        return res.status(404).json({ message: "Contact request not found." });
+      }
+
+      await writeJsonCollection(LOCAL_CONTACTS_FILE, remainingContacts);
+      logRequestStep(req, "info", "contact.delete.completed", { contactId, storage: "local-file" });
+      return res.json({ message: "Enquiry record deleted." });
+    }
+
+    const deletedContact = await Contact.findByIdAndDelete(contactId);
+    if (!deletedContact) return res.status(404).json({ message: "Contact request not found." });
+
+    logRequestStep(req, "info", "contact.delete.completed", { contactId, storage: "mongodb" });
+    return res.json({ message: "Enquiry record deleted." });
+  } catch (error) {
+    const statusCode = error.name === "CastError" ? 400 : 500;
+    logRequestStep(req, statusCode === 400 ? "warn" : "error", "contact.delete.failed", {
+      contactId,
+      statusCode,
+      error,
+    });
+    return res.status(statusCode).json({
+      message: statusCode === 400 ? "Contact request id is invalid." : "Unable to delete the contact request right now.",
     });
   }
 };

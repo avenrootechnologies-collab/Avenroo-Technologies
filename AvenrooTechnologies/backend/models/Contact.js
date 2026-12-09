@@ -53,6 +53,26 @@ const contactSchema = new mongoose.Schema(
       minlength: 10,
       maxlength: 4000,
     },
+    privacyConsent: {
+      type: Boolean,
+      required: true,
+      default: false,
+    },
+    privacyNoticeVersion: {
+      type: String,
+      trim: true,
+      maxlength: 40,
+      default: "",
+    },
+    privacyConsentAt: {
+      type: Date,
+      default: null,
+    },
+    expiresAt: {
+      type: Date,
+      index: { expires: 0 },
+      default: null,
+    },
     status: {
       type: String,
       enum: ["new", "in-progress", "resolved"],
