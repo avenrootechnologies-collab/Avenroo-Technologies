@@ -88,3 +88,17 @@ This section records local checks run after changes. A clean dependency audit do
 - Public Render API `/api/health`: returned HTTP 200 with `status: ok` on retry after the initial cold-start timeout.
 - Vercel and custom-domain public page checks: HTTP 200 with expected security headers.
 - Automated backend test script: the repository's `test` command is a placeholder and does not run tests.
+
+## Deployment security follow-up
+
+The follow-up reviewed the public website and API over HTTPS, the frontend and API source, and both dependency lockfiles.
+
+| Finding | Remediation |
+| --- | --- |
+| The founder's signature image was downloadable from the public site and present in public source history. | Removed the image from the current source and frontend build. Letter Studio now requires an authorized signature uploaded for the current session. Existing copies in repository history, deployments, or downloads may still exist. Use fresh artwork for future documents. |
+| First-owner registration could set an initial password before the email address was verified. An email link alone could activate that account. | First-owner activation now requires the emailed link and the password from setup. Invited admins continue to confirm with their email link. |
+| Public enquiry confirmations repeated the submitter's text in organization-branded mail. | Replaced that text with a fixed acknowledgment and enforced a single valid recipient mailbox for public enquiries, admin mail, and campaigns. Internal enquiry notifications still carry the information staff need to respond. |
+| The production mail client could connect without requiring STARTTLS when implicit TLS was disabled. | Require STARTTLS in production for non-implicit connections. The configured SMTP relay must support it. |
+| Unexpected exceptions could put submitted values in production logs. Some client request errors were returned as server errors. | Removed exception messages and stacks from production logs and retained appropriate HTTP error statuses. |
+
+Public checks covered the apex, www, Vercel, and Render URLs, TLS and redirects, security headers, API health, and rejection of unauthenticated requests to sensitive routes. Both npm audits reported zero known advisories. Browser checks used synthetic recipients and artwork and covered certificate layout, image validation, printing, and the offer-letter signature. Cloud account permissions, database controls, and live SMTP delivery were outside the checks.

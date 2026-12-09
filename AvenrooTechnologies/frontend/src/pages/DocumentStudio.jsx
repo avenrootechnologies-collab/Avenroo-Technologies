@@ -3,11 +3,15 @@ import { AlertCircle, Award, Download, FileSpreadsheet, FileText, Printer, Shiel
 import API from "../api/axios";
 import BrandLogo from "../components/BrandLogo";
 import { CONTACT_EMAIL } from "../config/contact";
+import { prepareDocumentImage } from "../utils/documentImage";
 import "./DocumentStudio.css";
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_DOCUMENTS = 200;
-const SIGNATURE_IMAGE_PATH = "/avenroo-signature.png";
+const CERTIFICATE_MARKS = [
+  { key: "msme", label: "MSME logo" },
+  { key: "iso", label: "ISO certification logo" },
+];
 const aliases = {
   name: ["employeename", "name", "fullname"],
   designation: ["designation", "jobtitle", "position", "role", "jobrole"],
@@ -117,11 +121,40 @@ function getDocumentRows(table) {
   return { people, skippedRows };
 }
 
-function DocumentPage({ person, type, settings, templatePolicy }) {
+function DocumentImageField({ label, image, description, onChange, onRemove }) {
+  return (
+    <div className="document-image-field">
+      <div className="document-image-detail">
+        {image?.url && <img src={image.url} alt="" />}
+        <div>
+          <strong>{label}</strong>
+          <small>{image?.name || description}</small>
+        </div>
+      </div>
+      <div className="document-image-actions">
+        <label className="admin-secondary-button document-upload-button">
+          <Upload size={14} aria-hidden="true" /> {image?.loading ? "Reading…" : image?.url ? "Replace" : "Upload"}
+          <input
+            aria-label={`Upload ${label}`}
+            type="file"
+            accept=".png,.jpg,.jpeg,image/png,image/jpeg"
+            disabled={image?.loading}
+            onChange={onChange}
+          />
+        </label>
+        {(image?.url || image?.error) && <button type="button" className="admin-text-button" onClick={onRemove} aria-label={`Clear ${label}`}>Clear</button>}
+      </div>
+      {image?.error && <p className="document-image-error" role="alert">{image.error}</p>}
+    </div>
+  );
+}
+
+function DocumentPage({ person, type, settings, templatePolicy, images }) {
   const issueDate = formatDate(person.issueDate) || formatDate(settings.issueDate) || "";
   const designation = person.designation || settings.defaultDesignation || "";
   const program = person.program || settings.defaultProgram || "";
   const fieldLabels = templatePolicy?.offer?.fieldLabels;
+  const signatureSrc = images.signature?.url;
 
   if (type === "certificate") {
     return (
@@ -129,6 +162,11 @@ function DocumentPage({ person, type, settings, templatePolicy }) {
         <div className="certificate-frame">
           <header className="document-letterhead">
             <BrandLogo />
+            {(images.msme?.url || images.iso?.url) && (
+              <div className="certificate-marks">
+                {CERTIFICATE_MARKS.map(({ key, label }) => images[key]?.url && <img key={key} src={images[key].url} alt={label} />)}
+              </div>
+            )}
           </header>
           <div className="certificate-content">
             <p className="certificate-kicker">CERTIFICATE OF ACHIEVEMENT</p>
@@ -145,9 +183,17 @@ function DocumentPage({ person, type, settings, templatePolicy }) {
               <div><span>{fieldLabels?.issueDate?.toUpperCase() || "DATE OF ISSUE"}</span><strong>{issueDate}</strong></div>
               {person.certificateId && <div><span>{fieldLabels?.certificateId?.toUpperCase() || "CERTIFICATE ID"}</span><strong>{person.certificateId}</strong></div>}
             </div>
-            <div className="document-signature document-signature--certificate">
-              <img className="authorized-signature-image authorized-signature-image--certificate" src={SIGNATURE_IMAGE_PATH} alt="Authorized electronic signature" />
-              <small>{settings.signatoryTitle}</small>
+            <div className="certificate-signature-row">
+              <div className="document-signature document-signature--certificate">
+                {signatureSrc && <img className="authorized-signature-image authorized-signature-image--certificate" src={signatureSrc} alt="Primary authorized signature" />}
+                <small>{settings.signatoryTitle}</small>
+              </div>
+              {images.secondarySignature?.url && (
+                <div className="document-signature document-signature--certificate">
+                  <img className="authorized-signature-image authorized-signature-image--certificate" src={images.secondarySignature.url} alt="Second authorized signature" />
+                  <small>{settings.secondarySignatoryTitle}</small>
+                </div>
+              )}
             </div>
           </div>
           <footer className="certificate-footer">{settings.companyName || "Avenroo Technologies"} · {issueDate}</footer>
@@ -216,7 +262,7 @@ function DocumentPage({ person, type, settings, templatePolicy }) {
         <div className="offer-signature-grid">
           <div className="offer-signature-panel">
             <span>For {settings.legalEmployerName}</span>
-            <img className="authorized-signature-image authorized-signature-image--offer" src={SIGNATURE_IMAGE_PATH} alt="Authorized electronic signature" />
+            {signatureSrc && <img className="authorized-signature-image authorized-signature-image--offer" src={signatureSrc} alt="Authorized signature" />}
             <strong>{settings.signatoryTitle}</strong>
             <small>Date: __________________</small>
           </div>
@@ -236,6 +282,9 @@ function DocumentPage({ person, type, settings, templatePolicy }) {
 
 export default function DocumentStudio() {
   const fileInputRef = useRef(null);
+  const printPagesRef = useRef(null);
+  const imageRequestsRef = useRef(new Map());
+  const imageUrlsRef = useRef(new Map());
   const [type, setType] = useState("offer");
   const [people, setPeople] = useState([]);
   const [fileName, setFileName] = useState("");
@@ -245,6 +294,18 @@ export default function DocumentStudio() {
   const [templatePolicy, setTemplatePolicy] = useState(null);
   const [templateError, setTemplateError] = useState("");
   const [isLoadingTemplate, setIsLoadingTemplate] = useState(true);
+  const [images, setImages] = useState({});
+  const [printError, setPrintError] = useState("");
+  const [isPreparingPrint, setIsPreparingPrint] = useState(false);
+  useEffect(() => {
+    const requests = imageRequestsRef.current;
+    const urls = imageUrlsRef.current;
+    return () => {
+      requests.clear();
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
   useEffect(() => {
     let isCurrent = true;
     API.get("/admin/document-template")
@@ -269,6 +330,7 @@ export default function DocumentStudio() {
     defaultEngagementType: "",
     defaultProgram: "",
     signatoryTitle: "Founder",
+    secondarySignatoryTitle: "",
     unpaidEngagementConfirmed: false,
   });
   const documents = useMemo(() => people.map((person) => ({ person, key: `${person.sourceRow}-${person.name}` })), [people]);
@@ -306,12 +368,74 @@ export default function DocumentStudio() {
         if (!person.issueDate && !settings.issueDate) issues.push(`row ${person.sourceRow}: issue date`);
       });
     }
-    if (hasUnpaidEngagement && !settings.unpaidEngagementConfirmed) issues.push(templatePolicy.offer.unpaidEngagement.confirmationIssue);
+    if (type === "offer" && hasUnpaidEngagement && !settings.unpaidEngagementConfirmed) issues.push(templatePolicy.offer.unpaidEngagement.confirmationIssue);
+    if (!images.signature?.url) issues.push("add an authorized signature image");
+    if (type === "certificate" && images.secondarySignature?.url && !cleanValue(settings.secondarySignatoryTitle)) {
+      issues.push("enter a title for the second signatory");
+    }
+    const activeImages = type === "certificate" ? Object.values(images) : [images.signature];
+    if (activeImages.some((image) => image?.loading)) issues.push("wait for the selected images to load");
+    if (activeImages.some((image) => image?.error)) issues.push("replace or clear the image with an upload error");
     return issues;
-  }, [hasUnpaidEngagement, people, settings, templateError, templatePolicy, type]);
+  }, [hasUnpaidEngagement, images, people, settings, templateError, templatePolicy, type]);
   const canPrint = Boolean(people.length) && printIssues.length === 0;
 
   const updateSetting = (field, value) => setSettings((current) => ({ ...current, [field]: value }));
+
+  const removeImage = (key) => {
+    imageRequestsRef.current.delete(key);
+    const url = imageUrlsRef.current.get(key);
+    if (url) URL.revokeObjectURL(url);
+    imageUrlsRef.current.delete(key);
+    setImages((current) => ({ ...current, [key]: undefined }));
+    setPrintError("");
+  };
+
+  const importImage = async (key, event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    const request = Symbol(key);
+    imageRequestsRef.current.set(key, request);
+    setImages((current) => ({ ...current, [key]: { ...current[key], loading: true, error: "" } }));
+    setPrintError("");
+    try {
+      const image = await prepareDocumentImage(file);
+      if (imageRequestsRef.current.get(key) !== request) {
+        URL.revokeObjectURL(image.url);
+        return;
+      }
+      const previousUrl = imageUrlsRef.current.get(key);
+      if (previousUrl) URL.revokeObjectURL(previousUrl);
+      imageUrlsRef.current.set(key, image.url);
+      setImages((current) => ({ ...current, [key]: image }));
+    } catch (uploadError) {
+      if (imageRequestsRef.current.get(key) === request) {
+        setImages((current) => ({
+          ...current,
+          [key]: { ...current[key], loading: false, error: uploadError.message || "Choose a readable PNG or JPG image." },
+        }));
+      }
+    } finally {
+      if (imageRequestsRef.current.get(key) === request) imageRequestsRef.current.delete(key);
+    }
+  };
+
+  const printDocuments = async () => {
+    const pages = printPagesRef.current;
+    if (!canPrint || !pages || isPreparingPrint) return;
+    setPrintError("");
+    setIsPreparingPrint(true);
+    try {
+      await Promise.all([...pages.querySelectorAll("img")].map((image) => image.decode()));
+      if (pages.isConnected && pages.childElementCount) window.print();
+    } catch {
+      if (pages.isConnected) setPrintError("An image could not be prepared for printing. Review the images and try again.");
+    } finally {
+      if (pages.isConnected) setIsPreparingPrint(false);
+    }
+  };
 
   const importWorkbook = async (event) => {
     const file = event.target.files?.[0];
@@ -401,7 +525,41 @@ export default function DocumentStudio() {
             </> : <label className="document-field">Default program name<input maxLength={120} value={settings.defaultProgram} onChange={(event) => updateSetting("defaultProgram", event.target.value)} /></label>}
             <label className="document-field">Signatory title<input maxLength={100} value={settings.signatoryTitle} onChange={(event) => updateSetting("signatoryTitle", event.target.value)} /></label>
           </div>
-          <div className="document-esignature-preview"><div><strong>Electronic signature</strong><small>Used on generated offers and certificates</small></div><img src={SIGNATURE_IMAGE_PATH} alt="Authorized electronic signature preview" /></div>
+          <fieldset className="document-image-settings" disabled={isPreparingPrint}>
+            <legend>{type === "certificate" ? "Certificate signatures and logos" : "Offer signature"}</legend>
+            <p>Use artwork approved for your organization. PNG or JPG, up to 4 MB per image. Images stay in this tab.</p>
+            <DocumentImageField
+              label="Authorized signature"
+              description="Required for offers and certificates"
+              image={images.signature}
+              onChange={(event) => importImage("signature", event)}
+              onRemove={() => removeImage("signature")}
+            />
+            {type === "certificate" && (
+              <>
+                <DocumentImageField
+                  label="Second signature"
+                  description="Optional second signatory"
+                  image={images.secondarySignature}
+                  onChange={(event) => importImage("secondarySignature", event)}
+                  onRemove={() => removeImage("secondarySignature")}
+                />
+                {images.secondarySignature?.url && (
+                  <label className="document-field">Second signatory title<input maxLength={100} value={settings.secondarySignatoryTitle} onChange={(event) => updateSetting("secondarySignatoryTitle", event.target.value)} /></label>
+                )}
+                {CERTIFICATE_MARKS.map(({ key, label }) => (
+                  <DocumentImageField
+                    key={key}
+                    label={label}
+                    description="Optional organization mark"
+                    image={images[key]}
+                    onChange={(event) => importImage(key, event)}
+                    onRemove={() => removeImage(key)}
+                  />
+                ))}
+              </>
+            )}
+          </fieldset>
 
           {type === "offer" && <div className="document-authenticity-note"><ShieldCheck size={17} /><span>Offer generation uses the approved server-side template rules. The registered employer, verified office address, authorized e-signature and signatory title, and each recipient's required terms must be complete. Workbook contents remain in this browser.</span></div>}
           {type === "offer" && hasUnpaidEngagement && <>
@@ -415,8 +573,9 @@ export default function DocumentStudio() {
 
           <div className="document-studio-actions">
             <button type="button" className="admin-secondary-button" onClick={() => downloadTemplate(templatePolicy)} disabled={!templatePolicy}><Download size={16} /> Excel template</button>
-            <button type="button" className="admin-primary-button" onClick={() => window.print()} disabled={!canPrint}><Printer size={16} /> Print / Save as PDF</button>
+            <button type="button" className="admin-primary-button" onClick={printDocuments} disabled={!canPrint || isPreparingPrint}><Printer size={16} /> {isPreparingPrint ? "Preparing…" : "Print / Save as PDF"}</button>
           </div>
+          {printError && <p className="document-image-error" role="alert">{printError}</p>}
           <p className="document-print-hint">{printIssues.length ? <>To enable printing: <strong>{printIssues.slice(0, 3).join("; ")}{printIssues.length > 3 ? `; and ${printIssues.length - 3} more` : ""}</strong>.</> : <>Opens the print dialog with one document per page. Choose <strong>Save as PDF</strong> to create a file.</>}</p>
         </section>
 
@@ -436,6 +595,14 @@ export default function DocumentStudio() {
                 })}
               </tbody></table></div>
               {people.length > 8 && <p className="document-preview-more">Showing 8 of {people.length}. All rows will be included in the printout.</p>}
+              {type === "certificate" && (
+                <details className="document-certificate-preview">
+                  <summary>Preview first certificate</summary>
+                  <div className="document-certificate-sheet">
+                    <DocumentPage person={people[0]} type={type} settings={settings} templatePolicy={templatePolicy} images={images} />
+                  </div>
+                </details>
+              )}
             </>
           ) : (
             <div className="document-empty-preview"><span><Upload size={21} /></span><strong>Your batch preview will appear here</strong><p>Upload the staff or participant spreadsheet to create a page for each person.</p><button type="button" className="admin-text-button" onClick={() => downloadTemplate(templatePolicy)} disabled={!templatePolicy}><Download size={16} /> Download the Excel template</button></div>
@@ -443,8 +610,8 @@ export default function DocumentStudio() {
         </section>
       </div>
 
-      <div className="document-print-pages" aria-hidden="true">
-        {documents.map(({ person, key }) => <DocumentPage key={key} person={person} type={type} settings={settings} templatePolicy={templatePolicy} />)}
+      <div className="document-print-pages" ref={printPagesRef} aria-hidden="true">
+        {canPrint && documents.map(({ person, key }) => <DocumentPage key={key} person={person} type={type} settings={settings} templatePolicy={templatePolicy} images={images} />)}
       </div>
     </div>
   );

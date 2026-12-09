@@ -71,7 +71,7 @@ app.use(
       }
 
       logger.warn("cors.origin.blocked", { origin });
-      callback(new Error("Origin not allowed by CORS."));
+      callback(Object.assign(new Error("Origin not allowed by CORS."), { status: 403 }));
     },
   }),
 );

@@ -10,6 +10,7 @@ import {
   writeJsonCollection,
 } from "../utils/localStore.js";
 import { getOutboundMailerStatus, sendCampaignEmail } from "../utils/contactMailer.js";
+import { isMailAddress } from "../utils/emailAddress.js";
 
 export const sheetColumns = ["name", "email", "company", "status", "notes", "marketingConsent"];
 const MAX_SHEET_ROWS = 1000;
@@ -18,7 +19,6 @@ const cleanText = (value, maxLength = 1000) =>
   (typeof value === "string" || typeof value === "number" ? String(value) : "")
     .trim()
     .slice(0, maxLength);
-const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const isOptedIn = (value) => value === true || ["yes", "true", "1", "opted in", "opt-in"].includes(String(value).trim().toLowerCase());
 const nowIso = () => new Date().toISOString();
 
@@ -68,7 +68,7 @@ export const saveOperationsSheet = async (req, res) => {
     .filter((row) => row && typeof row === "object" && ["name", "email", "company", "status", "notes"]
       .some((key) => String(row[key] ?? "").trim()))
     .map(normalizeRow);
-  const invalidRow = rows.find((row) => row.email && !isValidEmail(row.email));
+  const invalidRow = rows.find((row) => row.email && !isMailAddress(row.email));
   if (invalidRow) {
     return res.status(400).json({ message: `Check the email address for ${invalidRow.name || "a sheet row"}.` });
   }
@@ -120,7 +120,7 @@ export const sendCampaign = async (req, res) => {
     const uniqueRecipients = new Map();
     for (const row of sheet.rows || []) {
       const normalized = normalizeRow(row);
-      if (normalized.marketingConsent && isValidEmail(normalized.email)) {
+      if (normalized.marketingConsent && isMailAddress(normalized.email)) {
         uniqueRecipients.set(normalized.email, normalized);
       }
     }

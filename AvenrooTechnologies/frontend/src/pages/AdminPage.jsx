@@ -249,6 +249,41 @@ function AdminLogin({ authStatus, invite, inviteError, onLogin, onRegister, load
   );
 }
 
+function OwnerEmailVerification({ onVerify, onCancel, loading, error }) {
+  const [password, setPassword] = useState("");
+
+  return (
+    <main className="admin-login min-h-screen px-4 py-10">
+      <form className="admin-login-card" onSubmit={(event) => {
+        event.preventDefault();
+        onVerify(password);
+      }}>
+        <div className="admin-login-mark">AV</div>
+        <p className="admin-eyebrow mt-7">Avenroo Technologies</p>
+        <h1 className="mt-3 text-3xl font-bold tracking-tight">Confirm the owner account</h1>
+        <p className="mt-3 text-sm leading-6 text-slate-500">Enter the password you chose during owner setup.</p>
+        <label className="mt-5 block text-sm font-semibold text-slate-700" htmlFor="owner-confirm-password">Password</label>
+        <input
+          id="owner-confirm-password"
+          className="admin-login-input mt-2"
+          type="password"
+          autoComplete="current-password"
+          minLength={12}
+          maxLength={128}
+          required
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        {error && <p role="alert" className="mt-3 text-sm font-medium text-rose-600">{error}</p>}
+        <button className="admin-primary-button mt-5 w-full justify-center" disabled={loading} type="submit">
+          <ShieldCheck size={17} /> {loading ? "Confirming…" : "Confirm email"}
+        </button>
+        <button className="admin-auth-switch mt-5 w-full" disabled={loading} type="button" onClick={onCancel}>Back to admin sign in</button>
+      </form>
+    </main>
+  );
+}
+
 function EmptyState({ icon: Icon, title, copy }) {
   return (
     <div className="admin-empty-state">
@@ -267,6 +302,7 @@ export default function AdminPage() {
   const [loginError, setLoginError] = useState("");
   const [authStatus, setAuthStatus] = useState(null);
   const [authMessage, setAuthMessage] = useState("");
+  const [ownerVerificationToken, setOwnerVerificationToken] = useState("");
   const [currentUser, setCurrentUser] = useState(null);
   const [inviteInfo, setInviteInfo] = useState(null);
   const [inviteError, setInviteError] = useState("");
@@ -384,7 +420,12 @@ export default function AdminPage() {
           const response = await API.post("/auth/verify", { token: verificationToken });
           setAuthMessage(response.data.message || "Email confirmed. You can now sign in.");
         } catch (error) {
-          setLoginError(error.response?.data?.message || "Could not confirm this email address.");
+          if (error.response?.data?.code === "OWNER_PASSWORD_REQUIRED") {
+            setOwnerVerificationToken(verificationToken);
+            setLoginError("");
+          } else {
+            setLoginError(error.response?.data?.message || "Could not confirm this email address.");
+          }
         }
       }
 
@@ -401,6 +442,21 @@ export default function AdminPage() {
     };
     initializeAuth();
   }, [loadData]);
+
+  const handleVerifyOwner = async (password) => {
+    setIsLoggingIn(true);
+    setLoginError("");
+    try {
+      const response = await API.post("/auth/verify", { token: ownerVerificationToken, password });
+      setOwnerVerificationToken("");
+      setAuthStatus((status) => ({ ...status, bootstrapAvailable: false }));
+      setAuthMessage(response.data.message || "Email confirmed. You can now sign in.");
+    } catch (error) {
+      setLoginError(error.response?.data?.message || "Could not confirm the owner account.");
+    } finally {
+      setIsLoggingIn(false);
+    }
+  };
 
   const handleLogin = async (email, password) => {
     setIsLoggingIn(true);
@@ -601,6 +657,14 @@ export default function AdminPage() {
 
   if (isCheckingSession) {
     return <main className="admin-login min-h-screen"><div className="admin-session-loader">Loading admin panel…</div></main>;
+  }
+  if (ownerVerificationToken) {
+    return <OwnerEmailVerification
+      onVerify={handleVerifyOwner}
+      onCancel={() => { setOwnerVerificationToken(""); setLoginError(""); }}
+      loading={isLoggingIn}
+      error={loginError}
+    />;
   }
   if (!isAuthorized) return <AdminLogin authStatus={authStatus} invite={inviteInfo} inviteError={inviteError} onLogin={handleLogin} onRegister={handleRegister} loading={isLoggingIn} error={loginError} message={authMessage} />;
 

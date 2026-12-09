@@ -8,18 +8,20 @@ export const notFound = (req, res, next) => {
 };
 
 export const errorHandler = (error, req, res, next) => {
-  let statusCode = res.statusCode && res.statusCode !== 200 ? res.statusCode : 500;
+  if (res.headersSent) return next(error);
 
-  if (error.name === "CastError" && statusCode === 500) {
-    statusCode = 400;
-  }
+  const reportedStatus = error.status ?? error.statusCode ?? res.statusCode;
+  const statusCode = Number.isInteger(reportedStatus) && reportedStatus >= 400 && reportedStatus < 600
+    ? reportedStatus
+    : error.name === "CastError" ? 400 : 500;
+  const isProduction = process.env.NODE_ENV === "production";
 
   logRequestStep(req, statusCode >= 500 ? "error" : "warn", "request.error", {
     statusCode,
     error,
   });
 
-  const message = process.env.NODE_ENV === "production"
+  const message = isProduction
     ? statusCode === 404
       ? "Not found."
       : statusCode >= 500
@@ -29,6 +31,6 @@ export const errorHandler = (error, req, res, next) => {
 
   res.status(statusCode).json({
     message,
-    ...(process.env.NODE_ENV !== "production" ? { stack: error.stack } : {}),
+    ...(!isProduction ? { stack: error.stack } : {}),
   });
 };

@@ -34,10 +34,12 @@ const getTransportConfig = () => {
     return null;
   }
 
+  const secure = process.env.SMTP_SECURE ? booleanFromEnv(process.env.SMTP_SECURE) : port === 465;
   return {
     host,
     port,
-    secure: process.env.SMTP_SECURE ? booleanFromEnv(process.env.SMTP_SECURE) : port === 465,
+    secure,
+    requireTLS: !secure && process.env.NODE_ENV === "production",
     auth: user && pass ? { user, pass } : undefined,
   };
 };
@@ -77,7 +79,7 @@ export const sendAdminAuthEmail = async ({ to, subject, text }) => {
   const transporter = nodemailer.createTransport(transport);
   const info = await transporter.sendMail({
     from: { name: cleanHeaderValue(process.env.SMTP_FROM_NAME || getBrandName()), address: OFFICIAL_ADMIN_EMAIL },
-    to: cleanHeaderValue(to),
+    to: { address: to },
     replyTo: OFFICIAL_ADMIN_EMAIL,
     subject: cleanHeaderValue(subject),
     text,
@@ -189,33 +191,28 @@ const buildHtmlMessage = (contact) => {
   `;
 };
 
-const buildConfirmationPlainTextMessage = (contact) => {
+const buildConfirmationPlainTextMessage = () => {
   const brandName = getBrandName();
 
   return [
-    `Hi ${contact.name},`,
+    "Hello,",
     "",
     `Thank you for contacting ${brandName}.`,
     "We have received your query and our team will get in touch with you soon.",
-    "",
-    "Your submitted project brief:",
-    contact.message,
     "",
     "Regards,",
     brandName,
   ].join("\n");
 };
 
-const buildConfirmationHtmlMessage = (contact) => {
+const buildConfirmationHtmlMessage = () => {
   const brandName = escapeHtml(getBrandName());
 
   return `
   <div style="font-family: Arial, sans-serif; color: #102433; line-height: 1.6;">
     <h2 style="margin: 0 0 16px;">We have received your query</h2>
-    <p>Hi ${escapeHtml(contact.name)},</p>
+    <p>Hello,</p>
     <p>Thank you for contacting ${brandName}. We have received your query and our team will get in touch with you soon.</p>
-    <h3 style="margin: 24px 0 8px;">Your submitted project brief</h3>
-    <p style="max-width: 680px; white-space: pre-wrap;">${escapeHtml(contact.message)}</p>
     <p style="margin-top: 24px;">Regards,<br>${brandName}</p>
   </div>
 `;
@@ -286,7 +283,7 @@ export const sendCampaignEmail = async ({ to, subject, message }) => {
   const { email: fromEmail, name: fromName } = getSender();
   const info = await transporter.sendMail({
     from: { name: fromName, address: fromEmail },
-    to,
+    to: { address: to },
     replyTo: process.env.CONTACT_TO_EMAIL?.split(",")[0]?.trim() || fromEmail,
     subject: cleanHeaderValue(subject),
     text: message,
@@ -311,7 +308,6 @@ export const sendContactConfirmation = async (contact) => {
   const transport = getTransportConfig();
   const transporter = nodemailer.createTransport(transport);
   const { email: fromEmail, name: fromName } = getSender();
-  const leadName = cleanHeaderValue(contact.name);
   const recipient = cleanHeaderValue(contact.email);
 
   logger.info("contact_mailer.confirmation.send.starting", {
@@ -328,11 +324,11 @@ export const sendContactConfirmation = async (contact) => {
   try {
     info = await transporter.sendMail({
       from: { name: fromName, address: fromEmail },
-      to: { name: leadName, address: recipient },
+      to: { address: recipient },
       replyTo: { name: fromName, address: fromEmail },
       subject: "We have received your query",
-      text: buildConfirmationPlainTextMessage(contact),
-      html: buildConfirmationHtmlMessage(contact),
+      text: buildConfirmationPlainTextMessage(),
+      html: buildConfirmationHtmlMessage(),
     });
   } catch (error) {
     logger.error("contact_mailer.confirmation.send.failed", {

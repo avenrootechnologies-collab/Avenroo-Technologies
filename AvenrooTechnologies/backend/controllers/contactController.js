@@ -7,13 +7,13 @@ import {
   writeJsonCollection,
 } from "../utils/localStore.js";
 import { sendContactConfirmation, sendContactNotification } from "../utils/contactMailer.js";
+import { isMailAddress } from "../utils/emailAddress.js";
 import { logRequestStep } from "../utils/logger.js";
 
 const validStatuses = ["new", "in-progress", "resolved"];
 const PRIVACY_NOTICE_VERSION = "2026-12-09";
 const CONTACT_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
 
-const isValidEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const cleanText = (value) => (typeof value === "string" ? value.trim() : "");
 const nowIso = () => new Date().toISOString();
 const getEmailDomain = (value) => cleanText(value).split("@")[1] || "";
@@ -128,7 +128,7 @@ export const createContact = async (req, res) => {
     });
   }
 
-  if (!isValidEmail(cleanEmail)) {
+  if (!isMailAddress(cleanEmail)) {
     return rejectContactRequest(req, res, "Please enter a valid email address.", {
       emailLength: cleanEmail.length,
     });

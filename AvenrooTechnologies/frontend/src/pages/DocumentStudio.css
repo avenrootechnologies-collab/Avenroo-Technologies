@@ -119,8 +119,10 @@
 .document-upload-card > div strong, .document-upload-card > div small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .document-upload-card > div strong { color: #304a50; font-size: 0.74rem; }
 .document-upload-card > div small { margin-top: 0.2rem; color: #7b8b90; font-size: 0.64rem; }
-.document-upload-button { margin-left: auto; cursor: pointer; white-space: nowrap; }
-.document-upload-button input { display: none; }
+.document-upload-button { position: relative; margin-left: auto; cursor: pointer; white-space: nowrap; }
+.document-upload-button input { position: absolute; inset: 0; width: 100%; height: 100%; cursor: inherit; opacity: 0; }
+.document-upload-button:focus-within { outline: 2px solid #168d7d; outline-offset: 2px; }
+.document-upload-button:has(input:disabled) { cursor: wait; }
 .document-clear-button { display: grid; width: 2rem; height: 2rem; flex: none; place-items: center; border: 0; border-radius: 50%; background: #eaf2ee; color: #63777b; }
 .document-clear-button:hover { background: #dceae4; color: #314a50; }
 
@@ -136,11 +138,18 @@
 .document-field input:focus, .document-field select:focus { border-color: #28bba7; box-shadow: 0 0 0 3px rgba(40, 187, 167, 0.13); }
 .document-authenticity-note { display: flex; gap: 0.6rem; margin-top: 0.85rem; border: 1px solid #d3e7df; border-radius: 0.75rem; background: #f2faf6; padding: 0.72rem 0.8rem; color: #4d6b62; font-size: 0.67rem; line-height: 1.55; }
 .document-authenticity-note svg { flex: none; margin-top: 0.02rem; color: #168d7d; }
-.document-esignature-preview { display: flex; grid-column: 1 / -1; align-items: center; justify-content: space-between; gap: 1rem; margin-top: 0.2rem; border: 1px solid #dce8e3; border-radius: 0.75rem; background: #fbfdfc; padding: 0.55rem 0.75rem; }
-.document-esignature-preview strong, .document-esignature-preview small { display: block; }
-.document-esignature-preview strong { color: #304a50; font-size: 0.68rem; }
-.document-esignature-preview small { margin-top: 0.18rem; color: #809096; font-size: 0.62rem; }
-.document-esignature-preview img { width: 7rem; height: 3.1rem; object-fit: contain; }
+.document-image-settings { display: grid; min-width: 0; gap: 0.55rem; margin-top: 1rem; }
+.document-image-settings legend { color: #304a50; font-size: 0.78rem; font-weight: 800; }
+.document-image-settings > p { margin: 0.2rem 0; color: #52676d; font-size: 0.7rem; line-height: 1.5; }
+.document-image-field { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.55rem; border: 1px solid #dce8e3; border-radius: 0.75rem; background: #fbfdfc; padding: 0.55rem 0.7rem; }
+.document-image-detail { display: flex; flex: 1 1 10rem; min-width: 0; align-items: center; gap: 0.55rem; }
+.document-image-detail > div { min-width: 0; }
+.document-image-detail strong, .document-image-detail small { display: block; overflow-wrap: anywhere; }
+.document-image-detail strong { color: #304a50; font-size: 0.72rem; }
+.document-image-detail small { margin-top: 0.18rem; color: #52676d; font-size: 0.65rem; }
+.document-image-detail img { flex: none; width: 3rem; height: 2.2rem; object-fit: contain; }
+.document-image-actions { display: flex; align-items: center; gap: 0.4rem; }
+.document-image-error { flex-basis: 100%; color: #a62234; font-size: 0.7rem; line-height: 1.5; }
 .unpaid-internship-confirmation { display: flex; align-items: flex-start; gap: 0.6rem; margin-top: 0.7rem; border: 1px solid #ebd8ae; border-radius: 0.75rem; background: #fffaf0; padding: 0.72rem 0.8rem; color: #755f36; font-size: 0.67rem; line-height: 1.55; }
 .unpaid-internship-confirmation input { width: 1rem; height: 1rem; flex: none; margin: 0.1rem 0 0; accent-color: #168d7d; }
 .unpaid-internship-legal-note { margin: 0.55rem 0 0; color: #755f36; font-size: 0.66rem; line-height: 1.55; }
@@ -165,6 +174,10 @@
 .document-preview-table td { max-width: 11rem; overflow: hidden; border-bottom: 1px solid #eef2f0; padding: 0.68rem 0.45rem; color: #52676d; font-size: 0.67rem; text-overflow: ellipsis; white-space: nowrap; }
 .document-preview-table td:first-child { color: #27434a; font-weight: 800; }
 .document-preview-more { margin-top: 0.7rem; color: #849196; font-size: 0.65rem; }
+.document-certificate-preview { margin-top: 1rem; }
+.document-certificate-preview summary { width: fit-content; cursor: pointer; color: #304a50; font-size: 0.75rem; font-weight: 800; }
+.document-certificate-sheet { margin-top: 0.55rem; overflow: auto; border: 1px solid #dce8e3; background: #f6faf8; }
+.document-certificate-sheet .generated-document { margin-inline: auto; zoom: 0.48; }
 
 .document-empty-preview { display: grid; min-height: 18rem; align-content: center; justify-items: center; padding: 1.5rem; text-align: center; }
 .document-empty-preview > span { display: grid; width: 3rem; height: 3rem; place-items: center; border-radius: 1rem; background: #eff8f4; color: #328f80; }
@@ -227,7 +240,9 @@
 
 .generated-document--certificate { display: flex; padding: 14mm; }
 .certificate-frame { display: flex; width: 100%; min-height: 269mm; flex-direction: column; border: 1.5px solid #83cdbc; outline: 1px solid #e1f1eb; outline-offset: -5mm; padding: 16mm; }
-.certificate-frame .document-letterhead { align-self: flex-start; }
+.certificate-frame .document-letterhead { min-height: 16mm; justify-content: space-between; }
+.certificate-marks { display: flex; align-items: center; gap: 3mm; }
+.certificate-marks img { display: block; width: 23mm; height: 14mm; object-fit: contain; }
 .certificate-content { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; padding: 14mm 3mm 8mm; text-align: center; }
 .certificate-kicker { color: #188c7c; font-size: 0.63rem; font-weight: 900; letter-spacing: 0.24em; }
 .certificate-content h2 { margin: 0.8rem 0 1.1rem; color: #193a40; font-family: "Space Grotesk", Arial, sans-serif; font-size: 3.15rem; font-weight: 700; letter-spacing: -0.055em; }
@@ -240,8 +255,9 @@
 .certificate-meta > div { display: grid; gap: 0.3rem; }
 .certificate-meta span { color: #819293; font-size: 0.52rem; font-weight: 900; letter-spacing: 0.16em; }
 .certificate-meta strong { color: #304e52; font-size: 0.73rem; font-weight: 700; }
-.document-signature--certificate { display: grid; justify-items: center; gap: 0.15rem; margin-top: 1rem; }
-.authorized-signature-image--certificate { width: 58mm; height: 29mm; object-position: center; }
+.certificate-signature-row { display: flex; width: 100%; justify-content: center; gap: 8mm; margin-top: 1rem; }
+.document-signature--certificate { display: grid; width: 55mm; min-width: 0; justify-items: center; gap: 0.15rem; overflow-wrap: anywhere; }
+.authorized-signature-image--certificate { width: 100%; height: 26mm; object-position: center; }
 .document-signature--certificate small { color: #304e52; font-size: 0.73rem; font-weight: 700; }
 .certificate-footer { border-top: 1px solid #e0ece6; padding-top: 0.7rem; color: #82928f; font-size: 0.56rem; letter-spacing: 0.09em; text-align: center; text-transform: uppercase; }
 

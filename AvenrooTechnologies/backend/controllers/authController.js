@@ -13,9 +13,9 @@ import {
   verifyPassword,
 } from "../utils/adminSecurity.js";
 import { getAdminAuthMailerStatus, sendAdminAuthEmail } from "../utils/contactMailer.js";
+import { isMailAddress } from "../utils/emailAddress.js";
 
 const OFFICIAL_ADMIN_EMAIL = "avenrootechnologies@gmail.com";
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const OWNER_VERIFICATION_DURATION_MS = 48 * 60 * 60 * 1000;
 const INVITE_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 const OPAQUE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -79,7 +79,7 @@ export const registerAdmin = async (req, res) => {
   const passwordError = validatePassword(password);
 
   if (!name || name.length > 100) return res.status(400).json({ message: "Enter your name (up to 100 characters)." });
-  if (!EMAIL_PATTERN.test(email) || email.length > 254) return res.status(400).json({ message: "Enter a valid email address." });
+  if (!isMailAddress(email)) return res.status(400).json({ message: "Enter a valid email address." });
   if (passwordError) return res.status(400).json({ message: passwordError });
   if (inviteToken && !OPAQUE_TOKEN_PATTERN.test(inviteToken)) return res.status(400).json({ message: "This invitation is invalid or has expired." });
 
@@ -140,11 +140,12 @@ export const registerAdmin = async (req, res) => {
       to: email,
       subject: "Confirm your Avenroo admin account",
       text: [
-        `Hi ${name},`,
+        "Hello,",
         "",
         "Confirm this email address to activate your Avenroo Technologies admin account:",
         verificationUrl,
         "",
+        ...(role === "owner" ? ["You will need the password you chose during owner setup.", ""] : []),
         "This link expires in 48 hours. If you did not request this account, ignore this email.",
         "",
         "Avenroo Technologies",
@@ -174,13 +175,32 @@ export const verifyAdminEmail = async (req, res) => {
   });
   if (!verification) return res.status(400).json({ message: "This confirmation link is invalid or has expired." });
 
-  const user = await AdminUser.findByIdAndUpdate(
-    verification.userId,
+  const user = await AdminUser.findById(verification.userId).select("+passwordHash");
+  if (!user || !user.isActive || user.emailVerifiedAt) {
+    return res.status(400).json({ message: "This confirmation link is invalid or has expired." });
+  }
+
+  if (user.role === "owner") {
+    const password = req.body?.password;
+    if (password === undefined) {
+      return res.status(400).json({
+        code: "OWNER_PASSWORD_REQUIRED",
+        message: "Enter the password you chose during owner setup.",
+      });
+    }
+    if (validatePassword(password) || !(await verifyPassword(password, user.passwordHash))) {
+      return res.status(400).json({ message: "Use the password you chose during owner setup." });
+    }
+  }
+
+  const verifiedUser = await AdminUser.findOneAndUpdate(
+    { _id: user._id, isActive: true, emailVerifiedAt: null },
     { $set: { emailVerifiedAt: new Date() } },
     { new: true },
   );
+  if (!verifiedUser) return res.status(400).json({ message: "This confirmation link is invalid or has expired." });
+
   await AdminVerification.deleteMany({ userId: verification.userId });
-  if (!user || !user.isActive) return res.status(400).json({ message: "This account is no longer available." });
   res.set("Cache-Control", "no-store");
   return res.json({ message: "Email confirmed. You can now sign in." });
 };
@@ -240,7 +260,7 @@ export const getAdminAccountLists = async (_req, res) => {
 export const inviteAdmin = async (req, res) => {
   if (databaseRequired(res)) return;
   const email = normalizeEmail(req.body?.email);
-  if (!EMAIL_PATTERN.test(email) || email.length > 254) return res.status(400).json({ message: "Enter a valid email address." });
+  if (!isMailAddress(email)) return res.status(400).json({ message: "Enter a valid email address." });
   const mailerStatus = getAdminAuthMailerStatus();
   if (!mailerStatus.configured) return res.status(503).json({ message: `Invitation email is not configured: ${mailerStatus.reason}` });
   if (await AdminUser.exists({ email })) return res.status(409).json({ message: "An admin account already exists for this email." });

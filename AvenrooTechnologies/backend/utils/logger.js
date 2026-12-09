@@ -48,10 +48,18 @@ const safeRequestPath = (req) => {
 
 const sanitizeValue = (value, depth = 0) => {
   if (value instanceof Error) {
+    if (process.env.NODE_ENV === "production") {
+      // Parser, database and SMTP messages can contain request data or addresses.
+      const code = String(value.code ?? "");
+      return {
+        name: value.name,
+        ...(/^[A-Z0-9_-]{1,40}$/.test(code) ? { code } : {}),
+      };
+    }
     return {
       name: value.name,
       message: redactSensitiveText(value.message),
-      ...(process.env.NODE_ENV !== "production" ? { stack: redactSensitiveText(value.stack || "") } : {}),
+      stack: redactSensitiveText(value.stack || ""),
     };
   }
 
