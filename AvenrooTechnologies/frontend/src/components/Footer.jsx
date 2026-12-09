@@ -15,6 +15,7 @@ import { Link } from "react-router-dom";
 import { useLocation } from "react-router-dom";
 import BrandLogo from "./BrandLogo";
 import { CONTACT_EMAIL } from "../config/contact";
+import { openPrivacyChoices } from "../utils/privacyChoices";
 
 const whatsappNumber = import.meta.env.VITE_WHATSAPP_NUMBER || "";
 const whatsappMessage =
@@ -45,6 +46,7 @@ const footerLinks = [
   { label: "Portfolio", to: "/portfolio" },
   { label: "Services", to: "/services" },
   { label: "Contact", to: "/contact" },
+  { label: "Privacy", to: "/privacy" },
 ];
 
 const footerServices = [
@@ -126,6 +128,13 @@ export default function Footer() {
                   {link.label}
                 </Link>
               ))}
+              <button
+                type="button"
+                onClick={openPrivacyChoices}
+                className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/12 bg-white/6 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10"
+              >
+                Privacy choices
+              </button>
             </div>
           </div>
 

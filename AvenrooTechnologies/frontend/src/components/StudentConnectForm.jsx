@@ -3,8 +3,9 @@ import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import { BriefcaseBusiness, CheckCircle2, GraduationCap, LoaderCircle, Send, X } from "lucide-react";
 import API from "../api/axios";
+import { Link } from "react-router-dom";
 
-const initialForm = { name: "", email: "", phone: "", course: "", college: "", portfolio: "", message: "", companyWebsite: "" };
+const initialForm = { name: "", email: "", phone: "", course: "", college: "", portfolio: "", message: "", companyWebsite: "", privacyConsent: false, ageConfirmed: false };
 const courseOptions = [
   "Website development",
   "Web apps and dashboards",
@@ -50,8 +51,8 @@ export default function StudentConnectForm({ isOpen, onClose, intent = "enquiry"
     };
   }, [isOpen, onClose]);
 
-  const handleChange = ({ target: { name, value } }) => {
-    setForm((current) => ({ ...current, [name]: value }));
+  const handleChange = ({ target: { name, type, value, checked } }) => {
+    setForm((current) => ({ ...current, [name]: type === "checkbox" ? checked : value }));
   };
 
   const handleSubmit = async (event) => {
@@ -69,6 +70,8 @@ export default function StudentConnectForm({ isOpen, onClose, intent = "enquiry"
         contactPreference: "Email",
         message: `${isInternship ? "Student internship application" : "Student program enquiry"}\nInterested in: ${form.course || "Not selected"}${isInternship ? `\nCollege or university: ${form.college || "Not provided"}\nPortfolio or LinkedIn: ${form.portfolio || "Not provided"}` : ""}\n\n${form.message}`,
         companyWebsite: form.companyWebsite,
+        privacyConsent: form.privacyConsent,
+        ageConfirmed: form.ageConfirmed,
       });
       setForm(initialForm);
       setFeedback({ type: "success", message: isInternship ? "Thanks for applying. Your internship application has been sent." : "Thanks for reaching out. Your student program enquiry has been sent." });
@@ -167,6 +170,22 @@ export default function StudentConnectForm({ isOpen, onClose, intent = "enquiry"
             {isInternship ? "Tell us about your skills, interests, and availability" : "What would you like to learn or ask?"}
             <textarea required minLength="10" maxLength="3000" rows="4" name="message" value={form.message} onChange={handleChange} placeholder={isInternship ? "Share any projects or skills you would like us to know about." : "Tell us about your interests, goals, or questions."} className="input-surface resize-y rounded-[22px] px-4 py-3 text-base leading-6" />
           </label>
+          <div className="mt-5 space-y-4 text-sm leading-6 text-[var(--text-body)]">
+            <label className="flex items-start gap-3">
+              <input required type="checkbox" name="ageConfirmed" checked={form.ageConfirmed} onChange={handleChange} className="mt-1 h-4 w-4 shrink-0 accent-teal-600" />
+              <span>I confirm I am 18 or older. If I am under 18, I will ask a parent or guardian to contact Avenroo before sharing personal information.</span>
+            </label>
+            <label className="flex items-start gap-3">
+              <input required type="checkbox" name="privacyConsent" checked={form.privacyConsent} onChange={handleChange} className="mt-1 h-4 w-4 shrink-0 accent-teal-600" />
+              <span>
+                I have read the{" "}
+                <Link to="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-mint-600 underline underline-offset-2 dark:text-mint-400">
+                  Privacy Notice
+                </Link>{" "}
+                and agree that Avenroo may use these details to respond to my enquiry.
+              </span>
+            </label>
+          </div>
           <div className="mt-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <button type="submit" disabled={submitting} className="brand-button inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 font-semibold disabled:cursor-not-allowed disabled:opacity-65">
               {submitting ? <LoaderCircle size={17} className="animate-spin" /> : <Send size={16} />}

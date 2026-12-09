@@ -471,6 +471,22 @@ export default function AdminPage() {
     }
   };
 
+  const handleDeleteContact = async (contact) => {
+    const confirmed = window.confirm(
+      `Delete the enquiry record for ${contact.name}? This does not remove copies in email or exported files.`,
+    );
+    if (!confirmed) return;
+
+    try {
+      await API.delete(`/contact/${contact._id}`);
+      setContacts((current) => current.filter((item) => item._id !== contact._id));
+      setContactTotal((current) => Math.max(current - 1, 0));
+      announce("Enquiry record deleted. Review email and exported copies separately.");
+    } catch (error) {
+      announce(error.response?.data?.message || "Could not delete this enquiry record.");
+    }
+  };
+
   const updateSheetRow = (rowId, field, value) => {
     setSheetRows((current) => current.map((row) => row.id === rowId ? { ...row, [field]: value } : row));
   };
@@ -671,7 +687,7 @@ export default function AdminPage() {
             <section className="admin-panel-card">
               <div className="admin-panel-heading"><div><p className="admin-eyebrow">Inbox</p><h2>Project enquiries</h2><p className="admin-panel-subtitle">Review new requests and move each one through its next step.</p></div><StatusPill tone="muted">{contactTotal} total</StatusPill></div>
               {contacts.length ? <div className="admin-table-wrap"><table className="admin-table admin-enquiries-table"><thead><tr><th>Contact</th><th>Project</th><th>Received</th><th>Progress</th></tr></thead><tbody>
-                {contacts.map((contact) => <tr key={contact._id}><td><strong>{contact.name}</strong><small><a href={`mailto:${contact.email}`}>{contact.email}</a>{contact.phone && <> · {contact.phone}</>}</small></td><td><strong>{contact.serviceType || "General enquiry"}</strong><small>{contact.timeline || "Timeline not specified"}{contact.budget ? ` · ${contact.budget}` : ""}</small><p className="admin-message-preview">{contact.message}</p></td><td>{localDate(contact.createdAt)}</td><td><select value={contact.status || "new"} onChange={(event) => handleContactStatus(contact._id, event.target.value)} aria-label={`Status for ${contact.name}`} className="admin-select"><option value="new">New</option><option value="in-progress">In progress</option><option value="resolved">Resolved</option></select></td></tr>)}
+                {contacts.map((contact) => <tr key={contact._id}><td><strong>{contact.name}</strong><small><a href={`mailto:${contact.email}`}>{contact.email}</a>{contact.phone && <> · {contact.phone}</>}</small></td><td><strong>{contact.serviceType || "General enquiry"}</strong><small>{contact.timeline || "Timeline not specified"}{contact.budget ? ` · ${contact.budget}` : ""}</small><p className="admin-message-preview">{contact.message}</p></td><td>{localDate(contact.createdAt)}</td><td><div className="flex flex-wrap items-center gap-2"><select value={contact.status || "new"} onChange={(event) => handleContactStatus(contact._id, event.target.value)} aria-label={`Status for ${contact.name}`} className="admin-select"><option value="new">New</option><option value="in-progress">In progress</option><option value="resolved">Resolved</option></select><button type="button" onClick={() => handleDeleteContact(contact)} className="admin-icon-button" aria-label={`Delete enquiry record for ${contact.name}`} title="Delete enquiry record"><Trash2 size={15} /></button></div></td></tr>)}
               </tbody></table></div> : <EmptyState icon={Inbox} title="Your inbox is clear" copy="Enquiries submitted through the website will show here." />}
             </section>
           )}

@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Analytics } from "@vercel/analytics/react";
 import {
   BrowserRouter as Router,
   Navigate,
@@ -11,6 +10,7 @@ import RouteSkeleton from "./components/RouteSkeleton";
 import ScrollToTopButton from "./components/ScrollToTopButton";
 import StudentLearningLoader from "./components/StudentLearningLoader";
 import { ThemeProvider } from "./components/ThemeProvider";
+import AnalyticsConsent from "./components/AnalyticsConsent";
 
 const Home = lazy(() => import("./components/Home"));
 const ContactPage = lazy(() => import("./pages/Contact"));
@@ -18,6 +18,7 @@ const ServicesPage = lazy(() => import("./pages/ServicesPage"));
 const StudentsPage = lazy(() => import("./pages/StudentsPage"));
 const PortfolioPage = lazy(() => import("./pages/PortfolioPage"));
 const AdminPage = lazy(() => import("./pages/AdminPage"));
+const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 
 function StudentRoute() {
   const [isReady, setIsReady] = useState(false);
@@ -86,11 +87,12 @@ function App() {
             <Route path="/contact" element={<ContactPage />} />
             <Route path="/portfolio" element={<PortfolioPage />} />
             <Route path="/admin" element={<AdminPage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>
         <ScrollToTopButton />
-        <Analytics />
+        <AnalyticsConsent />
       </Router>
     </ThemeProvider>
   );

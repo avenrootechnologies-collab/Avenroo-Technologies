@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import API from "../api/axios";
 import { CONTACT_EMAIL } from "../config/contact";
+import { Link } from "react-router-dom";
 
 const defaultWhatsAppMessage =
   "Hi Avenroo Technologies, I want to discuss a project.";
@@ -28,6 +29,8 @@ const initialForm = {
   contactPreference: "Email",
   message: "",
   companyWebsite: "",
+  privacyConsent: false,
+  ageConfirmed: false,
 };
 
 const serviceOptions = [
@@ -115,11 +118,11 @@ export default function ContactSection() {
   ].filter((item) => item.href);
 
   const handleChange = (event) => {
-    const { name, value } = event.target;
+    const { name, type, value, checked } = event.target;
 
     setForm((current) => ({
       ...current,
-      [name]: value,
+      [name]: type === "checkbox" ? checked : value,
     }));
   };
 
@@ -405,6 +408,23 @@ export default function ContactSection() {
                 placeholder="Tell us what you want to build, what is blocked, and when you want to launch."
                 className="input-surface resize-y rounded-[26px] px-4 py-3.5 text-base leading-7"
               />
+            </label>
+          </div>
+
+          <div className="mt-6 space-y-4 text-sm leading-6 text-white/75">
+            <label className="flex items-start gap-3">
+              <input required type="checkbox" name="ageConfirmed" checked={form.ageConfirmed} onChange={handleChange} className="mt-1 h-4 w-4 shrink-0 accent-teal-300" />
+              <span>I confirm I am 18 or older. If I am under 18, I will ask a parent or guardian to contact Avenroo before sharing personal information.</span>
+            </label>
+            <label className="flex items-start gap-3">
+              <input required type="checkbox" name="privacyConsent" checked={form.privacyConsent} onChange={handleChange} className="mt-1 h-4 w-4 shrink-0 accent-teal-300" />
+              <span>
+                I have read the{" "}
+                <Link to="/privacy" target="_blank" rel="noreferrer" className="font-semibold text-mint-400 underline underline-offset-2">
+                  Privacy Notice
+                </Link>{" "}
+                and agree that Avenroo may use these details to respond to my enquiry.
+              </span>
             </label>
           </div>
 
