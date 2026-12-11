@@ -1,0 +1,141 @@
+.certificate-lookup {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+  width: min(100% - 2rem, 44rem);
+  min-height: 100svh;
+  margin: 0 auto;
+  padding: clamp(1.75rem, 6vw, 4rem) 0 2rem;
+}
+
+.certificate-lookup-brand {
+  width: fit-content;
+}
+
+.certificate-lookup-card {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  border: 1px solid var(--border-strong);
+  border-radius: 1.25rem;
+  background: var(--surface-strong);
+  box-shadow: var(--shadow-panel);
+}
+
+.certificate-lookup-card h1 {
+  font-size: clamp(1.75rem, 4.8vw, 2.4rem);
+  font-weight: 800;
+  letter-spacing: -.045em;
+  line-height: 1.12;
+}
+
+.certificate-lookup-card p, .certificate-lookup-help {
+  color: var(--text-body);
+  line-height: 1.55;
+}
+
+.certificate-lookup-form {
+  display: grid;
+  gap: .5rem;
+}
+
+.certificate-lookup-form label {
+  font-size: .875rem;
+  font-weight: 800;
+}
+
+.certificate-lookup-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+
+.certificate-lookup-fields input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  padding: .66rem .8rem;
+  border: 1px solid var(--border-strong);
+  border-radius: .65rem;
+  background: var(--surface);
+}
+
+.certificate-lookup-fields button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45rem;
+  padding: .7rem 1rem;
+  border-radius: .65rem;
+  background: #176159;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.certificate-lookup-fields button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.certificate-lookup-message {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  padding: .9rem;
+  border: 1px solid var(--border-strong);
+  border-radius: .85rem;
+  background: var(--spotlight);
+  overflow-wrap: anywhere;
+}
+
+.certificate-lookup-message > svg {
+  flex: none;
+}
+
+.certificate-lookup-message--warning {
+  background: var(--orb-coral);
+}
+
+.certificate-lookup-message h2 {
+  font-weight: 800;
+}
+
+.certificate-lookup-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: .85rem 1rem;
+  margin: 0;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--border-strong);
+  overflow-wrap: anywhere;
+}
+
+.certificate-lookup-details dt {
+  color: var(--text-body);
+  font-size: .8rem;
+}
+
+.certificate-lookup-details dd {
+  margin: .18rem 0 0;
+  font-weight: 700;
+}
+
+.certificate-lookup-name-status:empty {
+  display: none;
+}
+
+.certificate-lookup-help {
+  font-size: .875rem;
+}
+
+.certificate-lookup-retry, .certificate-lookup-help a {
+  color: var(--text-strong);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.certificate-lookup-retry {
+  margin-top: .4rem;
+  cursor: pointer;
+}

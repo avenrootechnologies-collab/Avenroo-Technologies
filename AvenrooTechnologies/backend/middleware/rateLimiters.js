@@ -40,3 +40,10 @@ export const authLimiter = createLimiter({
   limit: isProduction ? 20 : 100,
   message: "Too many sign-in or registration attempts. Please wait and try again.",
 });
+
+export const certificateVerificationLimiter = createLimiter({
+  name: "certificate-verification",
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  message: "Too many name checks. Please try again later.",
+});

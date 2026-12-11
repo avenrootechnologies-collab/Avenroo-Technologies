@@ -13,6 +13,7 @@ import { getAdminAuthMailerStatus, getContactMailerStatus, getOutboundMailerStat
 import { isDatabaseReady } from "../config/db.js";
 import { documentTemplate } from "../data/documentTemplate.js";
 import { requireTrustedOrigin } from "../middleware/requireTrustedOrigin.js";
+import { getAdminCertificate, issueCertificates, revokeCertificate } from "../controllers/certificateController.js";
 
 const router = express.Router();
 router.use((req, res, next) => {
@@ -31,6 +32,9 @@ router.get("/session", (_req, res) => res.json({
   database: isDatabaseReady() ? "connected" : "local-file fallback",
 }));
 router.get("/document-template", (_req, res) => res.json(documentTemplate));
+router.post("/certificates", issueCertificates);
+router.get("/certificates/:id", getAdminCertificate);
+router.patch("/certificates/:id", revokeCertificate);
 router.get("/users", getAdminAccountLists);
 router.post("/invites", inviteAdmin);
 router.get("/sheet", getOperationsSheet);

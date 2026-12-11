@@ -42,3 +42,11 @@ Vite proxies `/api` to `http://localhost:5000`. Copy each `.env.example` to `.en
 The first owner account must register as `avenrootechnologies@gmail.com` and confirm the link delivered to that inbox. Afterward, an admin can invite teammates from the Team access tab; each invited user must set a password and verify their own email. Authenticated routes use an HttpOnly server session cookie. Bulk campaign delivery also requires working SMTP credentials; the sender address is set to `avenrootechnologies@gmail.com` in the Blueprint.
 
 See [CONTACT_FORM_SETUP.md](CONTACT_FORM_SETUP.md) for the form flow and deployment settings.
+
+## Internship certificate verification
+
+In **Admin → Letter studio → Certificates**, import recipient names, programs, and internship start and end dates. Review the draft, upload the authorized signature, confirm completion, and issue the batch. Each issued certificate includes its server-assigned ID and a QR code. Keep the signed PDF with the issuance records. Use **Manage an issued certificate** to look up an ID, reprint with the appropriate signatures, or revoke an incorrect certificate.
+
+Production QR codes open `https://avenroo.in/verify-certificate/<ID>`. The Vercel frontend serves this route and forwards verification API calls to Render. The API requires durable MongoDB storage in production. The Render `MONGO_URI` account must be able to read and write the `certificatebatches` collection and create its indexes. Include the collection in database backups. The public lookup displays internship details and status. Verifiers can check the name printed on the certificate without the registry displaying it publicly.
+
+After deploying both services, issue an authorized test certificate, save it as PDF, scan its QR code from another device, and check the name and details. Revoke that test certificate and confirm that its public verification page reports the change. Local preview IDs and QR links work only with the local registry.

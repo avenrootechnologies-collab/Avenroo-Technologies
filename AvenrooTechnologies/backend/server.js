@@ -9,6 +9,7 @@ import serviceRoutes from "./routes/serviceRoutes.js";
 import portfolioRoutes from "./routes/portfolioRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import authRoutes from "./routes/authRoutes.js";
+import certificateRoutes from "./routes/certificateRoutes.js";
 import { errorHandler, notFound } from "./middleware/errorMiddleware.js";
 import { apiLimiter } from "./middleware/rateLimiters.js";
 import { ensureDefaultServices } from "./utils/serviceSeed.js";
@@ -115,6 +116,7 @@ app.use("/api/contact", contactRoutes);
 app.use("/api/services", serviceRoutes);
 app.use("/api/portfolio", portfolioRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/certificates", certificateRoutes);
 
 app.get("/api", (req, res) => {
   res.json({

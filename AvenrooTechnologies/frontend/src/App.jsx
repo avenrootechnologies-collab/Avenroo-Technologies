@@ -19,6 +19,7 @@ const StudentsPage = lazy(() => import("./pages/StudentsPage"));
 const PortfolioPage = lazy(() => import("./pages/PortfolioPage"));
 const AdminPage = lazy(() => import("./pages/AdminPage"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
+const VerifyCertificatePage = lazy(() => import("./pages/VerifyCertificatePage"));
 
 function StudentRoute() {
   const [isReady, setIsReady] = useState(false);
@@ -88,6 +89,7 @@ function App() {
             <Route path="/portfolio" element={<PortfolioPage />} />
             <Route path="/admin" element={<AdminPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
+            <Route path="/verify-certificate/:id?" element={<VerifyCertificatePage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Suspense>

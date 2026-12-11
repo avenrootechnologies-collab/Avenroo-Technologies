@@ -5,6 +5,10 @@ import { PRIVACY_CHOICES_EVENT } from "../utils/privacyChoices";
 
 const CONSENT_KEY = "avenroo-analytics-choice-v1";
 
+function excludeVerificationEvents(event) {
+  return /\/verify-certificate(?:[/?#]|$)/i.test(event.url) ? null : event;
+}
+
 export default function AnalyticsConsent() {
   const location = useLocation();
   const [choice, setChoice] = useState(() => {
@@ -35,7 +39,7 @@ export default function AnalyticsConsent() {
 
   return (
     <>
-      {choice === "accepted" && location.pathname !== "/admin" && <Analytics />}
+      {choice === "accepted" && location.pathname !== "/admin" && <Analytics beforeSend={excludeVerificationEvents} />}
       {(choice === "unknown" || settingsOpen) && (
         <aside
           role="region"

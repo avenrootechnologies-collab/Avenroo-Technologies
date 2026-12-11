@@ -1,5 +1,5 @@
 export const documentTemplate = {
-  version: "2026-10-27",
+  version: "2026-12-11",
   workbookProcessing: "browser-only",
   spreadsheetColumns: [
     { key: "name", label: "Employee Name", width: 24, requiredFor: ["offer", "certificate"] },
@@ -11,7 +11,8 @@ export const documentTemplate = {
     { key: "program", label: "Program", width: 28, requiredFor: ["certificate"] },
     { key: "duration", label: "Duration", width: 18 },
     { key: "issueDate", label: "Issue Date", width: 18 },
-    { key: "certificateId", label: "Certificate ID", width: 22 },
+    { key: "startDate", label: "Start Date", width: 18, requiredFor: ["certificate"] },
+    { key: "endDate", label: "End Date", width: 18, requiredFor: ["certificate"] },
     { key: "noticePeriod", label: "Notice Period", width: 20 },
     { key: "engagementType", label: "Engagement Type", width: 26, optionalFor: ["offer"] },
   ],

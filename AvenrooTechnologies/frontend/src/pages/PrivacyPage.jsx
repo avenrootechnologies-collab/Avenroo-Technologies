@@ -23,6 +23,13 @@ const sections = [
     ],
   },
   {
+    title: "Internship certificate verification",
+    paragraphs: [
+      "When Avenroo issues a certificate, we record the recipient’s name, internship program and dates, duration, issue date, certificate ID, and status. Anyone with the ID can check the internship details and status. The page does not display the recipient’s name. It checks whether a name entered by the verifier matches the issued record.",
+      "We keep certificate records to support verification, corrections, and revocations. Contact us using the privacy request process below if you need to correct your record or ask about its retention.",
+    ],
+  },
+  {
     title: "Consent and optional analytics",
     paragraphs: [
       "Before a form is submitted, it asks you to read this notice and agree that Avenroo may use the details you provide to respond. The server records the notice version and the time of your choice. This form consent does not sign you up for marketing campaigns.",
