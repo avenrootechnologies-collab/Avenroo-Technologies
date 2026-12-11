@@ -1,50 +1,15 @@
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { randomUUID } from "node:crypto";
 import CertificateBatch from "../models/CertificateBatch.js";
 import { isDatabaseReady } from "../config/db.js";
+import { createLocalRegistry, localCertificateFile as localFile } from "./localRegistry.js";
 
-let localWrite = Promise.resolve();
-
-const localFile = () =>
-  process.env.NODE_ENV !== "production" && process.env.LOCAL_CERTIFICATES_FILE;
-
+const localRegistry = createLocalRegistry();
 export const canAccessCertificateStore = () => Boolean(localFile()) || isDatabaseReady();
-
-async function readLocalBatches(file) {
-  try {
-    const batches = JSON.parse(await readFile(file, "utf8"));
-    if (!Array.isArray(batches)) throw new Error("Invalid local certificate store.");
-    return batches;
-  } catch (error) {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  }
-}
-
-function updateLocalBatches(file, update) {
-  const result = localWrite.then(async () => {
-    const batches = await readLocalBatches(file);
-    const value = update(batches);
-    if (!value) return value;
-    await mkdir(path.dirname(file), { recursive: true });
-    const tempFile = `${file}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(tempFile, JSON.stringify(batches), { mode: 0o600, flag: "wx" });
-      await rename(tempFile, file);
-    } finally {
-      await rm(tempFile, { force: true });
-    }
-    return value;
-  });
-  localWrite = result.catch(() => {});
-  return result;
-}
+const duplicateIntern = { conflict: "One or more of these interns already have a certificate in this batch." };
 
 export async function issueCertificateBatch({ batchId, batch }) {
   const file = localFile();
   if (file) {
-    return updateLocalBatches(file, (batches) => {
+    return localRegistry.update(file, (batches) => {
       const existing = batches.find(({ requestIds }) => requestIds.includes(batchId))
         || batches.find(({ fingerprint }) => fingerprint === batch.fingerprint);
       if (existing) {
@@ -52,35 +17,37 @@ export async function issueCertificateBatch({ batchId, batch }) {
         if (!existing.requestIds.includes(batchId)) existing.requestIds.push(batchId);
         return existing;
       }
+      if (batch.rosterInternIds?.some((id) => batches.some((saved) => saved.rosterInternIds?.includes(id)))) {
+        return duplicateIntern;
+      }
       batches.push(batch);
       return batch;
     });
   }
 
   await CertificateBatch.init();
+  const { requestIds, fingerprint, ...insertFields } = batch;
+  const filter = { fingerprint };
   // One document is the atomic record for an entire batch.
   try {
     return await CertificateBatch.findOneAndUpdate(
-      { fingerprint: batch.fingerprint },
-      { $setOnInsert: {
-        certificates: batch.certificates,
-        issuedAt: batch.issuedAt,
-        issuedBy: batch.issuedBy,
-      }, $addToSet: { requestIds: batchId } },
+      filter,
+      { $setOnInsert: insertFields, $addToSet: { requestIds: batchId } },
       { upsert: true, returnDocument: "after", setDefaultsOnInsert: false },
     ).lean();
   } catch (error) {
     if (error.code !== 11000) throw error;
     const existing = await CertificateBatch.findOne({ requestIds: batchId }).lean();
-    if (existing) return existing.fingerprint === batch.fingerprint ? existing : null;
-    // Concurrent upserts of the same fingerprint can race on insertion.
-    if (!error.keyPattern?.fingerprint) throw error;
+    if (existing) return existing.fingerprint === fingerprint ? existing : null;
+    // Concurrent retries may collide on either the fingerprint or the roster IDs.
+    if (!error.keyPattern?.fingerprint && !error.keyPattern?.rosterInternIds) throw error;
     try {
-      return await CertificateBatch.findOneAndUpdate(
-        { fingerprint: batch.fingerprint },
+      const retry = await CertificateBatch.findOneAndUpdate(
+        filter,
         { $addToSet: { requestIds: batchId } },
         { returnDocument: "after" },
       ).lean();
+      return retry || (error.keyPattern?.rosterInternIds ? duplicateIntern : null);
     } catch (retryError) {
       if (retryError.code === 11000 && retryError.keyPattern?.requestIds) return null;
       throw retryError;
@@ -91,7 +58,7 @@ export async function issueCertificateBatch({ batchId, batch }) {
 export async function findCertificate(id) {
   const file = localFile();
   if (file) {
-    const batches = await readLocalBatches(file);
+    const batches = await localRegistry.read(file);
     return batches.find(({ certificates }) => certificates.some((item) => item.id === id))
       ?.certificates.find((item) => item.id === id);
   }
@@ -104,7 +71,7 @@ export async function revokeIssuedCertificate(id, revokedBy) {
   const file = localFile();
   const revokedAt = new Date();
   if (file) {
-    return updateLocalBatches(file, (batches) => {
+    return localRegistry.update(file, (batches) => {
       const certificate = batches.find(({ certificates }) => certificates.some((item) => item.id === id))
         ?.certificates.find((item) => item.id === id);
       if (certificate?.status === "issued") Object.assign(certificate, { status: "revoked", revokedAt, revokedBy });
@@ -120,4 +87,55 @@ export async function revokeIssuedCertificate(id, revokedBy) {
     } },
   );
   return findCertificate(id);
+}
+
+export async function listCertificateBatchSummaries() {
+  const file = localFile();
+  if (file) {
+    return (await localRegistry.read(file)).map(({ certificates, ...batch }) => ({
+      ...batch,
+      internCount: certificates.length,
+      issuedCount: certificates.filter(({ status }) => status === "issued").length,
+    }));
+  }
+  return CertificateBatch.aggregate([{ $project: {
+    _id: 0,
+    fingerprint: 1,
+    issuedAt: 1,
+    internshipBatchId: 1,
+    rosterName: 1,
+    rosterInternIds: 1,
+    internCount: { $size: "$certificates" },
+    issuedCount: { $size: { $filter: { input: "$certificates", cond: { $eq: ["$$this.status", "issued"] } } } },
+  } }]);
+}
+
+export async function findLegacyCertificateBatch(fingerprint) {
+  const file = localFile();
+  if (file) return (await localRegistry.read(file)).find((batch) => !batch.internshipBatchId && batch.fingerprint === fingerprint);
+  return CertificateBatch.findOne({ fingerprint, internshipBatchId: { $exists: false } }).lean();
+}
+
+export async function renameLegacyCertificateBatch(fingerprint, rosterName) {
+  const file = localFile();
+  if (file) {
+    return localRegistry.update(file, (batches) => {
+      const batch = batches.find((item) => !item.internshipBatchId && item.fingerprint === fingerprint);
+      if (batch) batch.rosterName = rosterName;
+      return batch;
+    });
+  }
+  return CertificateBatch.findOneAndUpdate(
+    { fingerprint, internshipBatchId: { $exists: false } },
+    { $set: { rosterName } },
+    { returnDocument: "after" },
+  ).lean();
+}
+
+export async function listCertificatesForInternshipBatch(internshipBatchId) {
+  const file = localFile();
+  const batches = file
+    ? (await localRegistry.read(file)).filter((batch) => batch.internshipBatchId === internshipBatchId)
+    : await CertificateBatch.find({ internshipBatchId }).select({ certificates: 1 }).lean();
+  return batches.flatMap(({ certificates }) => certificates);
 }

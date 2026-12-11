@@ -25,6 +25,7 @@ const sections = [
   {
     title: "Internship certificate verification",
     paragraphs: [
+      "Avenroo keeps private internship rosters with intern names, programs, dates, and duration. Authorized administrators can manage rosters and associate them with issued certificates.",
       "When Avenroo issues a certificate, we record the recipient’s name, internship program and dates, duration, issue date, certificate ID, and status. Anyone with the ID can check the internship details and status. The page does not display the recipient’s name. It checks whether a name entered by the verifier matches the issued record.",
       "We keep certificate records to support verification, corrections, and revocations. Contact us using the privacy request process below if you need to correct your record or ask about its retention.",
     ],

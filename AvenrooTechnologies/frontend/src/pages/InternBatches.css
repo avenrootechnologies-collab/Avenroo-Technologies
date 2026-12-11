@@ -1,0 +1,237 @@
+.intern-batches {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+}
+
+.intern-batches-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+}
+
+.intern-batches-header h2 {
+  color: #254349;
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+
+.intern-batches-header p,
+.intern-batches-sidebar p,
+.intern-batches-roster > p {
+  margin: 0.3rem 0 0;
+  color: #637a7d;
+  font-size: 0.78rem;
+}
+
+.intern-batches-actions,
+.intern-batches-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.intern-batches-layout {
+  display: grid;
+  grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+
+.intern-batches-sidebar h3,
+.intern-batches-dialog h3 {
+  color: #254349;
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.intern-batches-sidebar ul {
+  display: grid;
+  gap: 0.4rem;
+  max-height: 34rem;
+  overflow-y: auto;
+  margin: 0.75rem 0 0;
+  padding: 0.15rem;
+  list-style: none;
+}
+
+.intern-batches-sidebar button {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 0.2rem;
+  border: 1px solid #e6eeea;
+  border-radius: 0.7rem;
+  padding: 0.65rem 0.7rem;
+  color: #27434a;
+  background: #fff;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.intern-batches-sidebar button:not(:disabled):hover {
+  border-color: #86ccbc;
+}
+
+.intern-batches-sidebar button[aria-pressed="true"] {
+  border-color: #90cebd;
+  background: #edf8f4;
+}
+
+.intern-batches-sidebar strong {
+  font-size: 0.77rem;
+}
+
+.intern-batches-sidebar small {
+  color: #647e80;
+  font-size: 0.69rem;
+}
+
+.intern-batches-roster .admin-panel-heading {
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.intern-batches-toolbar {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.65rem;
+}
+
+.intern-batches-search {
+  display: flex;
+  flex: 1 1 13rem;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid #dce9e3;
+  border-radius: 0.65rem;
+  color: #637a7d;
+  background: #fbfdfc;
+}
+
+.intern-batches-search svg {
+  flex: none;
+}
+
+.intern-batches-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.16rem 0;
+  color: #28434a;
+  font-size: 0.73rem;
+}
+
+.intern-batches-table {
+  min-width: 39rem;
+}
+
+.intern-batches-table td {
+  vertical-align: middle;
+}
+
+.intern-batches-table td code {
+  display: block;
+  margin-top: 0.35rem;
+  color: #34565a;
+  font-size: 0.68rem;
+  overflow-wrap: anywhere;
+}
+
+.intern-batches-row-actions {
+  min-width: 6rem;
+}
+
+.intern-batches-footer {
+  justify-content: flex-start;
+  margin-top: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid #edf1ef;
+}
+
+.intern-batches-dialog {
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 1.2rem;
+  background: #fff;
+}
+
+.intern-batches-dialog::backdrop {
+  background: rgb(20 55 59 / 50%);
+}
+
+.intern-batches-dialog form {
+  display: grid;
+  gap: 1rem;
+}
+
+.intern-batches-dialog form > p:not(.admin-warning-banner) {
+  margin: 0;
+  color: #435f66;
+  font-size: 0.8rem;
+}
+
+.intern-batches-dialog .intern-batches-actions {
+  justify-content: flex-end;
+}
+
+.intern-batches-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.intern-batches-fields label {
+  display: grid;
+  min-width: 0;
+  gap: 0.3rem;
+  color: #435f66;
+  font-size: 0.72rem;
+  font-weight: 750;
+}
+
+.intern-batches-fields label:nth-child(-n+2),
+.intern-batches-fields label:last-child {
+  grid-column: 1 / -1;
+}
+
+.intern-batches-fields input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.62rem;
+  border: 1px solid #dce9e3;
+  border-radius: 0.65rem;
+  color: #28434a;
+  background: #fbfdfc;
+  font-size: 0.8rem;
+}
+
+.intern-batches :is(input, select, button, a):focus-visible {
+  outline: 2px solid #0e8879;
+  outline-offset: 2px;
+}
+
+@media (max-width: 1000px) {
+  .intern-batches-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .intern-batches-sidebar ul {
+    grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+    max-height: 12rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .intern-batches-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

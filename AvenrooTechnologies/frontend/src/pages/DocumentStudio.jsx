@@ -308,15 +308,25 @@ function DocumentPage({ person, type, settings, templatePolicy, images, certific
   );
 }
 
-export default function DocumentStudio() {
+export default function DocumentStudio({ internBatch, initialCertificateId, onBackToInternBatches }) {
   const fileInputRef = useRef(null);
   const previewDialogRef = useRef(null);
   const printPagesRef = useRef(null);
   const imageRequestsRef = useRef(new Map());
   const imageUrlsRef = useRef(new Map());
   const issueRequestRef = useRef(null);
-  const [type, setType] = useState("offer");
-  const [people, setPeople] = useState([]);
+  const [type, setType] = useState(internBatch || initialCertificateId ? "certificate" : "offer");
+  const [people, setPeople] = useState(() => (internBatch?.interns ?? [])
+    .filter((intern) => !intern.certificateId)
+    .map((intern, index) => ({
+      internId: intern.id,
+      name: intern.recipientName,
+      program: intern.program,
+      startDate: intern.startDate,
+      endDate: intern.endDate,
+      duration: intern.duration,
+      sourceRow: index + 1,
+    })));
   const [previewIndex, setPreviewIndex] = useState(0);
   const [fileName, setFileName] = useState("");
   const [skippedRows, setSkippedRows] = useState(0);
@@ -332,10 +342,11 @@ export default function DocumentStudio() {
   const [isIssuing, setIsIssuing] = useState(false);
   const [issuedCertificates, setIssuedCertificates] = useState([]);
   const [issueError, setIssueError] = useState("");
-  const [lookupId, setLookupId] = useState("");
+  const [lookupId, setLookupId] = useState(initialCertificateId ?? "");
   const [managedCertificate, setManagedCertificate] = useState(null);
   const [managementError, setManagementError] = useState("");
-  const [isManaging, setIsManaging] = useState(false);
+  const [isManaging, setIsManaging] = useState(Boolean(initialCertificateId));
+  const openedFromInternBatches = Boolean(internBatch || initialCertificateId);
   useEffect(() => {
     const requests = imageRequestsRef.current;
     const urls = imageUrlsRef.current;
@@ -345,6 +356,24 @@ export default function DocumentStudio() {
       urls.clear();
     };
   }, []);
+  useEffect(() => {
+    if (!initialCertificateId) return;
+    const controller = new AbortController();
+    API.get(`/admin/certificates/${encodeURIComponent(initialCertificateId)}`, { signal: controller.signal })
+      .then(({ data }) => {
+        setManagedCertificate(data.certificate);
+        if (data.certificate.status === "issued") setIssuedCertificates([data.certificate]);
+      })
+      .catch((requestError) => {
+        if (!controller.signal.aborted) {
+          setManagementError(requestError.response?.data?.message || "The certificate record could not be loaded. Try finding the certificate by ID.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsManaging(false);
+      });
+    return () => controller.abort();
+  }, [initialCertificateId]);
   useEffect(() => {
     let isCurrent = true;
     API.get("/admin/document-template")
@@ -411,8 +440,11 @@ export default function DocumentStudio() {
     } else if (!hasIssuedBatch) {
       people.forEach((person) => {
         const { program, startDate, endDate, issueDate } = certificateDetails(person, settings);
-        if (!program || !startDate || !endDate || !issueDate) issues.push(`row ${person.sourceRow}: enter the program and valid start, end, and issue dates`);
-        else if (startDate > endDate || endDate > issueDate || issueDate > certificateToday()) issues.push(`row ${person.sourceRow}: check that the internship is complete and the dates are in order`);
+        const label = person.internId ? person.name : `row ${person.sourceRow}`;
+        if (!program || !startDate || !endDate || !issueDate) issues.push(`${label}: enter the program and valid start, end, and issue dates`);
+        else if (startDate > endDate) issues.push(`${label}: the end date must be on or after the start date`);
+        else if (endDate > issueDate) issues.push(`${label}: the issue date must be on or after the end date`);
+        else if (issueDate > certificateToday()) issues.push(`${label}: the issue date cannot be in the future`);
       });
     }
     if (type === "offer" && hasUnpaidEngagement && !settings.unpaidEngagementConfirmed) issues.push(templatePolicy.offer.unpaidEngagement.confirmationIssue);
@@ -442,7 +474,10 @@ export default function DocumentStudio() {
 
   const issueCertificates = async () => {
     if (!canIssue || isIssuing) return;
-    const certificates = people.map((person) => certificateDetails(person, settings));
+    const certificates = people.map((person) => ({
+      ...certificateDetails(person, settings),
+      ...(person.internId && { internId: person.internId }),
+    }));
     const payload = JSON.stringify(certificates);
     if (issueRequestRef.current?.payload !== payload) {
       issueRequestRef.current = { payload, batchId: crypto.randomUUID() };
@@ -450,8 +485,13 @@ export default function DocumentStudio() {
     setIssueError("");
     setIsIssuing(true);
     try {
-      const { data } = await API.post("/admin/certificates", { certificates, batchId: issueRequestRef.current.batchId });
+      const { data } = await API.post("/admin/certificates", {
+        certificates,
+        batchId: issueRequestRef.current.batchId,
+        ...(internBatch && { internshipBatchId: internBatch.id }),
+      });
       setIssuedCertificates(data.certificates);
+      if (internBatch) setPeople([]);
       setPreviewIndex(0);
       setCompletionConfirmed(false);
     } catch (requestError) {
@@ -597,14 +637,23 @@ export default function DocumentStudio() {
         <div className="document-studio-mark"><Award size={30} /><span>LETTER<br />STUDIO</span></div>
       </section>
 
-      <div className="document-studio-notice"><ShieldCheck size={18} /><p>{type === "certificate" ? "Your spreadsheet and signature images stay in this browser. Issuance saves the recipient name, program, dates, and duration in the verification registry." : "The spreadsheet is read in your browser and stays on this device."}</p></div>
+      <div className="document-studio-notice"><ShieldCheck size={18} /><p>{openedFromInternBatches ? "Signature images and PDF exports stay on this device. Certificate records are saved in the verification registry." : type === "certificate" ? "Your spreadsheet and signature images stay in this browser. Issuance saves the recipient name, program, dates, and duration in the verification registry." : "The spreadsheet is read in your browser and stays on this device."}</p></div>
       {templateError && <div className="document-error" role="alert"><AlertCircle size={17} /><span>{templateError}</span></div>}
       {isLoadingTemplate && <p className="document-print-hint">Loading the approved document terms…</p>}
 
       <div className="document-studio-layout">
         <section className="admin-panel-card document-controls-card">
-          <div className="admin-panel-heading"><div><p className="admin-eyebrow">Build a batch</p><h2>Document setup</h2><p className="admin-panel-subtitle">Choose a format, upload a sheet, and set the company details.</p></div></div>
+          <div className="admin-panel-heading">
+            <div>
+              <h2>{internBatch ? internBatch.name : initialCertificateId ? "Issued certificate" : "Document setup"}</h2>
+              <p className="admin-panel-subtitle">{internBatch ? "Review the saved roster and add an authorized signature." : initialCertificateId ? "Add the authorized signature to reprint this certificate." : "Choose a format, upload a sheet, and set the company details."}</p>
+            </div>
+            {openedFromInternBatches && onBackToInternBatches && (
+              <button type="button" className="admin-secondary-button" onClick={onBackToInternBatches} disabled={isIssuing || isPreparingPrint}>Back to Intern batches</button>
+            )}
+          </div>
 
+          {!openedFromInternBatches && <>
           <fieldset className="document-type-picker" disabled={isIssuing || isPreparingPrint}>
             <legend>Choose document</legend>
             <button type="button" className={type === "offer" ? "is-selected" : ""} onClick={() => setType("offer")} aria-pressed={type === "offer"}>
@@ -624,17 +673,18 @@ export default function DocumentStudio() {
 
           {error && <div className="document-error" role="alert"><AlertCircle size={17} /><span>{error}</span></div>}
           {fileName && <p className="document-file-note">Reading the first worksheet. Use actual recipient data; sample names, compensation, employer details, and signatures are not invented.{skippedRows ? ` ${skippedRows} blank-name row${skippedRows === 1 ? " was" : "s were"} skipped.` : ""}</p>}
+          </>}
 
           <fieldset className="document-settings-grid" disabled={isIssuing || isPreparingPrint}>
             {type === "offer" && <label className="document-field">Company / brand name<input maxLength={100} value={settings.companyName} onChange={(event) => updateSetting("companyName", event.target.value)} /></label>}
             {type === "offer" && <label className="document-field">Exact registered employer name<input maxLength={160} value={settings.legalEmployerName} onChange={(event) => updateSetting("legalEmployerName", event.target.value)} placeholder="As registered; required for offers" /></label>}
             {type === "offer" && <label className="document-field document-field--wide">Verified registered / principal office address<input maxLength={220} value={settings.officeAddress} onChange={(event) => updateSetting("officeAddress", event.target.value)} placeholder="As registered; required for offers" /></label>}
             {type === "offer" && <label className="document-field">Company contact email<input maxLength={160} type="email" value={settings.contactEmail} onChange={(event) => updateSetting("contactEmail", event.target.value)} /></label>}
-            {!hasIssuedBatch && <label className="document-field">Issue date<input type="date" value={settings.issueDate} onChange={(event) => updateSetting("issueDate", event.target.value)} /></label>}
+            {!hasIssuedBatch && !initialCertificateId && <label className="document-field">Issue date<input type="date" value={settings.issueDate} onChange={(event) => updateSetting("issueDate", event.target.value)} /></label>}
             {type === "offer" ? <>
               <label className="document-field">Default job title<input maxLength={100} value={settings.defaultDesignation} onChange={(event) => updateSetting("defaultDesignation", event.target.value)} placeholder="Optional; use the sheet for different roles" /></label>
               <label className="document-field">Default engagement type (optional)<select value={settings.defaultEngagementType} onChange={(event) => updateSetting("defaultEngagementType", event.target.value)}><option value="">Use each row or leave unspecified</option>{templatePolicy?.offer?.engagementTypes.map((option) => <option key={option}>{option}</option>)}</select></label>
-            </> : !hasIssuedBatch && <label className="document-field">Default program name<input maxLength={120} value={settings.defaultProgram} onChange={(event) => updateSetting("defaultProgram", event.target.value)} /></label>}
+            </> : !hasIssuedBatch && !openedFromInternBatches && <label className="document-field">Default program name<input maxLength={120} value={settings.defaultProgram} onChange={(event) => updateSetting("defaultProgram", event.target.value)} /></label>}
             <label className="document-field">Signatory title<input maxLength={100} value={settings.signatoryTitle} onChange={(event) => updateSetting("signatoryTitle", event.target.value)} /></label>
             {type === "certificate" && (
               <label className="document-field">Secondary signatory title<input maxLength={100} value={settings.secondarySignatoryTitle} onChange={(event) => updateSetting("secondarySignatoryTitle", event.target.value)} /></label>
@@ -679,17 +729,17 @@ export default function DocumentStudio() {
           )}
 
           <div className="document-studio-actions">
-            <button type="button" className="admin-secondary-button" onClick={() => downloadTemplate(templatePolicy)} disabled={!templatePolicy}><Download size={16} /> Excel template</button>
+            {!openedFromInternBatches && <button type="button" className="admin-secondary-button" onClick={() => downloadTemplate(templatePolicy)} disabled={!templatePolicy}><Download size={16} /> Excel template</button>}
             <button type="button" className="admin-secondary-button" onClick={openPreview} disabled={!documents.length || isReading || isIssuing || (type === "offer" && !templatePolicy)}><Eye size={16} /> {previewTitle}</button>
-            {type === "certificate" && !hasIssuedBatch && (
+            {type === "certificate" && !hasIssuedBatch && !initialCertificateId && (
               <button type="button" className="admin-primary-button" onClick={issueCertificates} disabled={!canIssue || isReading || isIssuing || isManaging}><Award size={16} /> {isIssuing ? "Issuing…" : "Issue certificates"}</button>
             )}
             <button type="button" className="admin-primary-button" onClick={printDocuments} disabled={!canPrint || isPreparingPrint}><Printer size={16} /> {isPreparingPrint ? "Preparing…" : "Print / Save as PDF"}</button>
           </div>
           {issueError && <p className="document-image-error" role="alert">{issueError}</p>}
           {printError && <p className="document-image-error" role="alert">{printError}</p>}
-          {type === "certificate" && !hasIssuedBatch && <p className="document-print-hint">Issuing assigns an ID and QR verification link to each certificate. Drafts are available in Preview.</p>}
-          {printIssues.length > 0 && <p className="document-print-hint">{type === "certificate" && !hasIssuedBatch ? "Before issuing" : "Before printing"} <strong>{printIssues.slice(0, 3).join(" · ")}{printIssues.length > 3 ? ` · and ${printIssues.length - 3} more` : ""}</strong>.</p>}
+          {type === "certificate" && !hasIssuedBatch && !initialCertificateId && <p className="document-print-hint">Issuing assigns an ID and QR verification link to each certificate. Drafts are available in Preview.</p>}
+          {printIssues.length > 0 && <p className="document-print-hint">{type === "certificate" && !hasIssuedBatch && !initialCertificateId ? "Before issuing" : "Before printing"} <strong>{printIssues.slice(0, 3).join(" · ")}{printIssues.length > 3 ? ` · and ${printIssues.length - 3} more` : ""}</strong>.</p>}
           {canPrint && <p className="document-print-hint">Choose <strong>Save as PDF</strong> in the print dialog to keep a signed copy.</p>}
         </section>
 
@@ -697,7 +747,7 @@ export default function DocumentStudio() {
           <div className="admin-panel-heading"><div><p className="admin-eyebrow">Review before printing</p><h2>Batch preview</h2></div><span className="document-count-pill">{documents.length} {type === "offer" ? "ready" : hasIssuedBatch ? "in registry" : "draft"}</span></div>
           {documents.length ? (
             <>
-              <div className="document-preview-summary"><span>{type === "offer" ? <FileText size={18} /> : <Award size={18} />}</span><div><strong>{type === "offer" ? "Offer letters" : "Certificates"}</strong><small>{hasIssuedBatch ? "Registry records" : fileName} · {documents.length} page{documents.length === 1 ? "" : "s"}</small></div></div>
+              <div className="document-preview-summary"><span>{type === "offer" ? <FileText size={18} /> : <Award size={18} />}</span><div><strong>{type === "offer" ? "Offer letters" : "Certificates"}</strong><small>{internBatch?.name ?? (hasIssuedBatch ? "Registry records" : fileName)} · {documents.length} page{documents.length === 1 ? "" : "s"}</small></div></div>
               <div className="document-preview-table-wrap"><table className="document-preview-table"><thead><tr>{(type === "offer" ? ["Employee Name", "Designation", "Department", "Joining Date", "Salary", "Location", "Program", "Duration", "Issue Date", "Notice Period", "Engagement Type"] : ["Recipient", "Program", "Start date", "End date", "Issue date", "Certificate ID"]).map((heading) => <th key={heading}>{heading}</th>)}</tr></thead><tbody>
                 {documents.slice(0, 8).map(({ person, certificate, key }) => {
                   const engagement = person.engagementType || settings.defaultEngagementType;
@@ -711,6 +761,8 @@ export default function DocumentStudio() {
               </tbody></table></div>
               {documents.length > 8 && <p className="document-preview-more">Showing 8 of {documents.length}. Select any recipient in the document preview.</p>}
             </>
+          ) : openedFromInternBatches ? (
+            <div className="document-empty-preview"><strong>{isManaging ? "Loading certificate…" : internBatch ? "No pending certificates in this batch" : "No active certificate loaded"}</strong></div>
           ) : (
             <div className="document-empty-preview"><span><Upload size={21} /></span><strong>Your batch preview will appear here</strong><p>Upload the staff or participant spreadsheet to create a page for each person.</p><button type="button" className="admin-text-button" onClick={() => downloadTemplate(templatePolicy)} disabled={!templatePolicy}><Download size={16} /> Download the Excel template</button></div>
           )}
@@ -738,7 +790,7 @@ export default function DocumentStudio() {
                   )}
                 </div>
               )}
-              {hasIssuedBatch && <button type="button" className="admin-text-button" onClick={() => { setIssuedCertificates([]); setCompletionConfirmed(false); }} disabled={isManaging || isPreparingPrint}>Return to draft</button>}
+              {hasIssuedBatch && !openedFromInternBatches && <button type="button" className="admin-text-button" onClick={() => { setIssuedCertificates([]); setCompletionConfirmed(false); }} disabled={isManaging || isPreparingPrint}>Return to draft</button>}
             </div>
           )}
         </section>

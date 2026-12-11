@@ -5,6 +5,7 @@ import {
   issueCertificateBatch,
   revokeIssuedCertificate,
 } from "../utils/certificateStore.js";
+import { findInternshipBatch } from "../utils/internshipStore.js";
 
 const issuer = "Avenroo Technologies";
 const idPattern = /^AVT-INT-\d{4}-[0-9A-F]{24}$/;
@@ -73,27 +74,53 @@ function validateBatch(rows) {
     const identity = JSON.stringify([nameKey(recipientName), program.toLowerCase(), startDate, endDate]);
     if (seen.has(identity)) return { message: `Certificate ${index + 1} duplicates another recipient and internship in this batch.` };
     seen.add(identity);
-    records.push({ recipientName, program, issueDate, startDate, endDate, duration });
+    if (row?.internId != null && (typeof row.internId !== "string" || !batchIdPattern.test(row.internId))) {
+      return { message: `Certificate ${index + 1} has an invalid intern record ID.` };
+    }
+    records.push({ recipientName, program, issueDate, startDate, endDate, duration, ...(row?.internId && { internId: row.internId }) });
   }
   return { records };
 }
 
 export const issueCertificates = async (req, res) => {
   if (!canAccessCertificateStore()) return storeUnavailable(res);
-  const { batchId, certificates } = req.body || {};
+  const { batchId, certificates, internshipBatchId } = req.body || {};
   if (typeof batchId !== "string" || !batchIdPattern.test(batchId)) {
     return res.status(400).json({ message: "A valid certificate batch ID is required." });
   }
   const { records, message } = validateBatch(certificates);
   if (message) return res.status(400).json({ message });
+  if (internshipBatchId != null && (typeof internshipBatchId !== "string" || !batchIdPattern.test(internshipBatchId))) {
+    return res.status(400).json({ message: "A valid internship batch ID is required." });
+  }
+  if (internshipBatchId) {
+    const roster = await findInternshipBatch(internshipBatchId.toLowerCase());
+    if (!roster) return res.status(404).json({ message: "Internship batch not found." });
+    const byId = new Map(roster.interns.map((intern) => [intern.id, intern]));
+    if (records.some((record) => {
+      const intern = byId.get(record.internId);
+      return !intern || intern.recipientName !== record.recipientName || intern.program !== record.program
+        || intern.startDate !== record.startDate || intern.endDate !== record.endDate || intern.duration !== record.duration;
+    }) || records.some(({ internId }) => !internId) || new Set(records.map(({ internId }) => internId)).size !== records.length) {
+      return res.status(409).json({ message: "Certificate details must match distinct interns saved in this batch. Reload the roster and try again." });
+    }
+  } else if (records.some(({ internId }) => internId)) {
+    return res.status(400).json({ message: "Intern record IDs require an internship batch." });
+  }
   const origin = verificationOrigin();
   const saved = await issueCertificateBatch({
     batchId: batchId.toLowerCase(),
     batch: {
-      fingerprint: createHash("sha256").update(JSON.stringify(records)).digest("hex"),
+      fingerprint: createHash("sha256").update(JSON.stringify(internshipBatchId
+        ? { records, internshipBatchId: internshipBatchId.toLowerCase() }
+        : records)).digest("hex"),
       requestIds: [batchId.toLowerCase()],
       issuedAt: new Date(),
       issuedBy: String(req.adminUser._id),
+      ...(internshipBatchId && {
+        internshipBatchId: internshipBatchId.toLowerCase(),
+        rosterInternIds: records.map(({ internId }) => internId),
+      }),
       certificates: records.map((record) => ({
         ...record,
         id: `AVT-INT-${record.issueDate.slice(0, 4)}-${randomBytes(12).toString("hex").toUpperCase()}`,
@@ -101,6 +128,7 @@ export const issueCertificates = async (req, res) => {
       })),
     },
   });
+  if (saved?.conflict) return res.status(409).json({ message: saved.conflict });
   if (!saved) return res.status(409).json({ message: "This batch ID was already used with different certificate details." });
   return res.json({ certificates: saved.certificates.map((certificate) => adminRecord(certificate, origin)) });
 };

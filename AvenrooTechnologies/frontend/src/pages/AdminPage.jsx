@@ -10,6 +10,7 @@ import {
   Download,
   FileText,
   FileSpreadsheet,
+  GraduationCap,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -26,6 +27,7 @@ import {
 } from "lucide-react";
 import API from "../api/axios";
 import DocumentStudio from "./DocumentStudio";
+import InternBatches from "./InternBatches";
 import PortfolioManager from "./PortfolioManager";
 import "./AdminPage.css";
 
@@ -34,6 +36,7 @@ const navItems = [
   { id: "enquiries", label: "Enquiries", icon: Inbox },
   { id: "sheet", label: "Contact sheet", icon: FileSpreadsheet },
   { id: "documents", label: "Letter studio", icon: FileText },
+  { id: "intern-batches", label: "Intern batches", icon: GraduationCap },
   { id: "campaigns", label: "Email campaigns", icon: Mail },
   { id: "services", label: "Services", icon: BriefcaseBusiness },
   { id: "portfolio", label: "Portfolio", icon: BriefcaseBusiness },
@@ -311,6 +314,8 @@ export default function AdminPage() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [isInviting, setIsInviting] = useState(false);
   const [activeTab, setActiveTab] = useState("overview");
+  const [internBatchId, setInternBatchId] = useState("");
+  const [documentContext, setDocumentContext] = useState(null);
   const [toast, setToast] = useState("");
   const [health, setHealth] = useState(null);
   const [sessionInfo, setSessionInfo] = useState(null);
@@ -336,6 +341,12 @@ export default function AdminPage() {
     setToast(message);
     window.setTimeout(() => setToast(""), 3600);
   }, []);
+
+  const openInternBatchDocuments = (batchId, context) => {
+    setInternBatchId(batchId);
+    setDocumentContext(context);
+    setActiveTab("documents");
+  };
 
   const loadData = useCallback(async () => {
     setIsRefreshing(true);
@@ -685,7 +696,7 @@ export default function AdminPage() {
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
-              <button key={item.id} onClick={() => setActiveTab(item.id)} className={`admin-nav-item ${activeTab === item.id ? "is-active" : ""}`}>
+              <button key={item.id} onClick={() => { if (activeTab !== "documents" && item.id === "documents") setDocumentContext(null); setActiveTab(item.id); }} className={`admin-nav-item ${activeTab === item.id ? "is-active" : ""}`}>
                 <Icon size={18} /> <span>{item.label}</span>
                 {item.id === "enquiries" && newEnquiries > 0 && <b>{newEnquiries}</b>}
               </button>
@@ -770,7 +781,23 @@ export default function AdminPage() {
             </section>
           )}
 
-          {activeTab === "documents" && <DocumentStudio />}
+          {activeTab === "documents" && (
+            <DocumentStudio
+              key={documentContext?.internBatch?.id || documentContext?.initialCertificateId || "letter-studio"}
+              internBatch={documentContext?.internBatch}
+              initialCertificateId={documentContext?.initialCertificateId}
+              onBackToInternBatches={documentContext ? () => setActiveTab("intern-batches") : undefined}
+            />
+          )}
+
+          {activeTab === "intern-batches" && (
+            <InternBatches
+              announce={announce}
+              initialBatchId={internBatchId}
+              onIssueRoster={(batch) => openInternBatchDocuments(batch.id, { internBatch: batch })}
+              onOpenCertificate={(batchId, initialCertificateId) => openInternBatchDocuments(batchId, { initialCertificateId })}
+            />
+          )}
 
           {activeTab === "campaigns" && (
             <div className="admin-campaign-layout">
